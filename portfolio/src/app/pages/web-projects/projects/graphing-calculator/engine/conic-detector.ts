@@ -427,10 +427,12 @@ export function detectConic(ast: ExpressionNode): ConicInfo | null {
     };
   }
 
+  // Without the other variable's linear term it is a pair of parallel lines, one line or empty.
   if (Math.abs(x2) > 1e-10 && Math.abs(y2) < 1e-10) {
-    const cx = y !== 0 ? -x / (2 * x2) : -x / (2 * x2) || 0;
-    const cy = y !== 0 ? -(x2 * cx * cx + x * cx + constant) / y : 0;
-    const p = y !== 0 ? -y / (4 * x2) : 1 / (4 * x2);
+    if (Math.abs(y) < 1e-10) return null;
+    const cx = -x / (2 * x2) || 0;
+    const cy = -(x2 * cx * cx + x * cx + constant) / y;
+    const p = -y / (4 * x2);
     return {
       type: 'parabola',
       center: { x: cx, y: cy },
@@ -442,9 +444,10 @@ export function detectConic(ast: ExpressionNode): ConicInfo | null {
   }
 
   if (Math.abs(y2) > 1e-10 && Math.abs(x2) < 1e-10) {
-    const cy = x !== 0 ? -y / (2 * y2) : -y / (2 * y2) || 0;
-    const cx = x !== 0 ? -(y2 * cy * cy + y * cy + constant) / x : 0;
-    const p = x !== 0 ? -x / (4 * y2) : 1 / (4 * y2);
+    if (Math.abs(x) < 1e-10) return null;
+    const cy = -y / (2 * y2) || 0;
+    const cx = -(y2 * cy * cy + y * cy + constant) / x;
+    const p = -x / (4 * y2);
     return {
       type: 'parabola',
       center: { x: cx, y: cy },

@@ -159,7 +159,8 @@ export function findCriticalPoints(
 }
 
 /** Points of interest for a set of named explicit curves: each curve's roots and
- *  local extrema, plus pairwise intersections between the curves. */
+ *  local extrema, plus pairwise intersections between the curves. Points at the same spot
+ *  (the min and the root of x^2 at 0) are one entry with the labels joined. */
 export function computePointsOfInterest(
   curves: NamedCurve[],
   a: number,
@@ -167,12 +168,23 @@ export function computePointsOfInterest(
 ): PointOfInterest[] {
   const points: PointOfInterest[] = [];
   const tol = (b - a) * 1e-9;
+  const add = (p: PointOfInterest) => {
+    const same = points.find(
+      (q) => Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= 1e-9 * Math.max(1, Math.abs(p.y)),
+    );
+    if (!same) points.push(p);
+    else {
+      same.label += `, ${p.label}`;
+      // An exact root beats a refined extremum's -2.6e-23 for the shared coordinates.
+      if (p.y === 0) [same.x, same.y] = [p.x, p.y];
+    }
+  };
   const excluded = (c: NamedCurve, x: number) => atExcludedEdge(x, c.domain, tol);
 
   for (const curve of curves) {
     for (const cp of findCriticalPoints(curve.fn, a, b)) {
       if (excluded(curve, cp.x)) continue;
-      points.push({ x: cp.x, y: cp.y, label: `${cp.kind} of ${curve.label}` });
+      add({ x: cp.x, y: cp.y, label: `${cp.kind} of ${curve.label}` });
     }
   }
 
@@ -181,7 +193,7 @@ export function computePointsOfInterest(
     for (const pt of findIntersections(evalFns, a, b)) {
       if (pt.functionIndices.some((i) => excluded(curves[i], pt.x))) continue;
       const names = pt.functionIndices.map((i) => curves[i].label).join(' & ');
-      points.push({ x: pt.x, y: pt.y, label: `${names} intersection` });
+      add({ x: pt.x, y: pt.y, label: `${names} intersection` });
     }
   }
 
