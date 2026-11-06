@@ -16,12 +16,7 @@
     <ul class="footer-links" aria-label="Quick links">
       @for (social of socialNetworks; track social.label) {
         <li>
-          <a
-            [href]="social.url"
-            [attr.target]="social.url.startsWith('mailto:') ? null : '_blank'"
-            [attr.rel]="social.url.startsWith('mailto:') ? null : 'noopener noreferrer'"
-            >{{ social.label }}</a
-          >
+          <a [href]="social.url" target="_blank" rel="noopener noreferrer">{{ social.label }}</a>
         </li>
       }
       @if (profile.resumeUrl) {

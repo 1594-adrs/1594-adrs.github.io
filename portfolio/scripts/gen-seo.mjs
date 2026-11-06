@@ -40,12 +40,21 @@ async function loadData() {
   }
 }
 
-function lastmod() {
+const STATIC_PAGES = ['/cv/'];
+const LASTMOD_SOURCES = {
+  '/': ['src/app/pages/portfolio', 'src/app/shared/data'],
+  '/web-projects/': ['src/app/pages/web-projects'],
+  '/web-projects/calculator/': ['src/app/pages/web-projects/projects/graphing-calculator'],
+  '/cv/': ['public/cv'],
+};
+
+function lastmod(path) {
   try {
-    const date = execFileSync('git', ['log', '-1', '--format=%cs'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-    }).trim();
+    const date = execFileSync(
+      'git',
+      ['log', '-1', '--format=%cs', '--', ...(LASTMOD_SOURCES[path] ?? ['.'])],
+      { cwd: ROOT, encoding: 'utf8' },
+    ).trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
   } catch {
     // fall through to today
@@ -75,12 +84,17 @@ function buildRobotsTxt(site) {
   return lines.join('\n') + '\n';
 }
 
-function buildSitemapXml(site, date) {
-  const paths = ['/', '/web-projects/', '/web-projects/calculator/', '/cv/'];
+function buildSitemapXml(site, pageMeta) {
+  const paths = [
+    ...Object.values(pageMeta)
+      .filter((page) => !page.noindex)
+      .map((page) => page.path),
+    ...STATIC_PAGES,
+  ];
   const urls = paths
     .map(
       (path) =>
-        `  <url>\n    <loc>${site.url}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
+        `  <url>\n    <loc>${site.url}${path}</loc>\n    <lastmod>${lastmod(path)}</lastmod>\n  </url>`,
     )
     .join('\n');
   return (
@@ -113,8 +127,12 @@ function buildLlmsTxt(site, data) {
     '',
     '## Projects',
     '',
-    ...data.PROJECTS.map((project) => `- [${project.title}](${project.githubUrl})`),
-    ...WEB_PROJECTS.map((project) => `- [${project.title}](${site.url}${project.route}/)`),
+    ...data.PROJECTS.map(
+      (project) => `- [${project.title}](${project.githubUrl}): ${project.description}`,
+    ),
+    ...WEB_PROJECTS.map(
+      (project) => `- [${project.title}](${site.url}${project.route}/): ${project.description}`,
+    ),
     '',
     '## Resume',
     '',
@@ -214,11 +232,10 @@ function buildLlmsFullTxt(site, data) {
 async function main() {
   const data = await loadData();
   const site = data.SITE;
-  const date = lastmod();
 
   mkdirSync(PUBLIC_DIR, { recursive: true });
   writeFileSync(join(PUBLIC_DIR, 'robots.txt'), buildRobotsTxt(site));
-  writeFileSync(join(PUBLIC_DIR, 'sitemap.xml'), buildSitemapXml(site, date));
+  writeFileSync(join(PUBLIC_DIR, 'sitemap.xml'), buildSitemapXml(site, data.PAGE_META));
   writeFileSync(join(PUBLIC_DIR, 'llms.txt'), buildLlmsTxt(site, data));
   writeFileSync(join(PUBLIC_DIR, 'llms-full.txt'), buildLlmsFullTxt(site, data));
 

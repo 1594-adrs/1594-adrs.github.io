@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: 'pages'
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -37,6 +37,10 @@ jobs:
         working-directory: portfolio
         run: npm ci
 
+      - name: Audit production dependencies
+        working-directory: portfolio
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         working-directory: portfolio
         run: npm run typecheck
@@ -50,9 +54,11 @@ jobs:
         run: npm run build
 
       - name: Setup Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: portfolio/dist/portfolio/browser
