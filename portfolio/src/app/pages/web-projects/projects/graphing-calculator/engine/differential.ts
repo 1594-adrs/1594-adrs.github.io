@@ -208,7 +208,7 @@ export function checkedDerivative(g: Fn1, a: number, s: number): number {
   const sign = Math.sign(r);
   const blowsUp = (i: 0 | 1) =>
     sides.every((q) => Math.sign(q[i]) === sign) &&
-    Math.abs(sides[sides.length - 1][i]) >= 10 * Math.abs(sides[0][i]);
+    Math.abs(sides[sides.length - 1][i]) >= 5 * Math.abs(sides[0][i]);
   return sign !== 0 && blowsUp(0) && blowsUp(1) ? sign * Infinity : NaN;
 }
 

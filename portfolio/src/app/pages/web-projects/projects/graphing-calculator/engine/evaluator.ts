@@ -19,6 +19,7 @@ function gamma(x: number): number {
   // Gamma has a pole at every non-positive integer; the reflection formula would return a huge
   // but finite number there because sin(pi*x) is only ~1e-16, not 0.
   if (x <= 0 && Number.isInteger(x)) return NaN;
+  if (Number.isInteger(x)) return factorial(x - 1);
   if (x < 0.5) {
     return Math.PI / (Math.sin(Math.PI * x) * gamma(1 - x));
   }
@@ -34,7 +35,9 @@ function gamma(x: number): number {
   for (let i = 1; i < g + 2; i++) {
     a += c[i] / (x + i);
   }
-  return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a;
+  // t^(x+0.5) in two halves around exp(-t): the full power overflows from x ~ 142, gamma at 171.6.
+  const half = Math.pow(t, (x + 0.5) / 2);
+  return Math.sqrt(2 * Math.PI) * half * Math.exp(-t) * half * a;
 }
 
 const INVERSE_TRIG_FUNCTIONS = new Set(['asin', 'acos', 'atan']);
@@ -45,31 +48,33 @@ function posMod(x: number, m: number): number {
 }
 
 /**
- * Trig in degrees. The angle is reduced modulo 360 *before* converting to radians, so the
- * multiples of 90 are exact (cos(90) === 0, sin(180) === 0) instead of ~6e-17 residues, and
- * tan(90) is undefined (NaN) rather than the 1.6e16 that tan(pi/2) gives in floating point.
+ * Trig in degrees. The angle is reduced modulo 360 and folded into [0, 90] *before* converting to
+ * radians, so sin is exactly odd and the table values are exact (sin(30) === 0.5, cos(90) === 0,
+ * tan(45) === 1) instead of ~1e-16 residues, and tan(90) is undefined (NaN) rather than the
+ * 1.6e16 that tan(pi/2) gives in floating point.
  */
 function sinDeg(x: number): number {
   const r = posMod(x, 360);
-  if (r === 0 || r === 180) return 0;
-  if (r === 90) return 1;
-  if (r === 270) return -1;
-  return Math.sin((r * Math.PI) / 180);
+  const q = r % 180;
+  const a = q > 90 ? 180 - q : q;
+  const v = a === 0 ? 0 : a === 30 ? 0.5 : a === 90 ? 1 : Math.sin((a * Math.PI) / 180);
+  return r > 180 ? -v : v;
 }
 
 function cosDeg(x: number): number {
-  const r = posMod(x, 360);
-  if (r === 90 || r === 270) return 0;
-  if (r === 0) return 1;
-  if (r === 180) return -1;
-  return Math.cos((r * Math.PI) / 180);
+  return sinDeg(posMod(x, 360) + 90);
 }
 
 function tanDeg(x: number): number {
   const r = posMod(x, 180);
-  if (r === 90) return NaN;
-  if (r === 0) return 0;
-  return Math.tan((r * Math.PI) / 180);
+  return r === 90 ? NaN : sinDeg(r) / cosDeg(r);
+}
+
+/** Radians to degrees, snapped onto a whole degree within rounding (asin(0.5) = 30 exactly). */
+function toDegrees(rad: number): number {
+  const d = (rad * 180) / Math.PI;
+  const n = Math.round(d);
+  return n !== 0 && Math.abs(d - n) <= 4 * Number.EPSILON * Math.abs(n) ? n : d;
 }
 
 const DEG_FUNCTIONS: Record<string, (x: number) => number> = {
@@ -120,7 +125,7 @@ const FUNCTIONS: Record<string, (x: number) => number> = {
   coth: (x) => 1 / Math.tanh(x),
   floor: Math.floor,
   ceil: Math.ceil,
-  round: Math.round,
+  round: (x) => Math.sign(x) * Math.round(Math.abs(x)),
   sign: Math.sign,
   factorial,
   gamma,
@@ -176,9 +181,12 @@ function approximateRational(
  * denominator has no real root, so it's NaN (matching Math.pow's default).
  */
 function signedRealPow(base: number, exponent: number): number {
-  if (base >= 0 || Number.isInteger(exponent)) {
-    return Math.pow(base, exponent);
-  }
+  if (Number.isInteger(exponent)) return Math.pow(base, exponent);
+  // 1/3 is not a double, so Math.pow(64, 1/3) is 3.9999999999999996; cbrt is exact (and odd).
+  // Zero stays on Math.pow: cbrt(-0) ** -1 would be -Infinity where 0^(-1/3) is +Infinity.
+  const thirds = exponent * 3;
+  if (Number.isInteger(thirds) && base !== 0) return Math.cbrt(base) ** thirds;
+  if (base >= 0) return Math.pow(base, exponent);
   const rational = approximateRational(exponent);
   if (!rational) return NaN;
   if (rational.q % 2 === 0) return NaN;
@@ -217,7 +225,11 @@ const MULTI_ARG_FUNCTIONS: Record<string, (...args: number[]) => number> = {
   min: (...args) => Math.min(...args),
   max: (...args) => Math.max(...args),
   mod: (...args) => ((args[0] % args[1]) + args[1]) % args[1],
-  logb: (base, x) => Math.log(x) / Math.log(base),
+  logb: (base, x) => {
+    const r = Math.log(x) / Math.log(base);
+    const n = Math.round(r);
+    return base ** n === x ? n : r;
+  },
   root: (n, x) => signedRealPow(x, 1 / n),
   atan2: (y, x) => Math.atan2(y, x),
 };
@@ -237,12 +249,19 @@ function nPr(n: number, r: number): number {
   return result;
 }
 
+function gcd(a: number, b: number): number {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
 function nCr(n: number, r: number): number {
   if (!Number.isInteger(n) || !Number.isInteger(r) || n < 0 || r < 0 || r > n) return NaN;
   const k = Math.min(r, n - r);
   let result = 1;
   for (let i = 1; i <= k; i++) {
-    result = (result * (n - k + i)) / i;
+    // Divide out gcd(result, i) first so result * (n - k + i) never passes 2^53 before dividing.
+    const g = gcd(result, i);
+    result = (result / g) * ((n - k + i) / (i / g));
     if (!isFinite(result)) return Infinity;
   }
   return result < Number.MAX_SAFE_INTEGER ? Math.round(result) : result;
@@ -309,7 +328,7 @@ export function evaluate(
         const result = fn(arg);
 
         if (INVERSE_TRIG_FUNCTIONS.has(node.name) && angleUnit === 'deg') {
-          return (result * 180) / Math.PI;
+          return toDegrees(result);
         }
         return result;
       }
@@ -323,7 +342,7 @@ export function evaluate(
         if (mfn) {
           let result = mfn(...node.args.map((a) => evalNode(a)));
           if (node.name === 'atan2' && angleUnit === 'deg') {
-            result = (result * 180) / Math.PI;
+            result = toDegrees(result);
           }
           return result;
         }
@@ -342,7 +361,7 @@ export function evaluate(
         const power = evalNode(node.power);
 
         if (INVERSE_TRIG_FUNCTIONS.has(node.name) && angleUnit === 'deg') {
-          return signedRealPow((result * 180) / Math.PI, power);
+          return signedRealPow(toDegrees(result), power);
         }
         return signedRealPow(result, power);
       }
@@ -439,7 +458,7 @@ function compileNode(node: ExpressionNode, angleUnit: 'rad' | 'deg'): CompiledEx
       const toDeg = angleUnit === 'deg';
       return (a, b) => {
         const result = fn(argFn(a, b));
-        if (isInvTrig && toDeg) return (result * 180) / Math.PI;
+        if (isInvTrig && toDeg) return toDegrees(result);
         return result;
       };
     }
@@ -464,12 +483,12 @@ function compileNode(node: ExpressionNode, angleUnit: 'rad' | 'deg'): CompiledEx
           const [f0, f1] = argFns;
           return (a, b) => {
             const result = mfn(f0(a, b), f1(a, b));
-            return isAtan2Deg ? (result * 180) / Math.PI : result;
+            return isAtan2Deg ? toDegrees(result) : result;
           };
         }
         return (a, b) => {
           const result = mfn(...argFns.map((f) => f(a, b)));
-          return isAtan2Deg ? (result * 180) / Math.PI : result;
+          return isAtan2Deg ? toDegrees(result) : result;
         };
       }
       const tfn = TWO_ARG_FUNCTIONS[node.name];
@@ -491,7 +510,7 @@ function compileNode(node: ExpressionNode, angleUnit: 'rad' | 'deg'): CompiledEx
       return (a, b) => {
         const result = fn(argFn(a, b));
         const power = powerFn(a, b);
-        if (isInvTrig && toDeg) return signedRealPow((result * 180) / Math.PI, power);
+        if (isInvTrig && toDeg) return signedRealPow(toDegrees(result), power);
         return signedRealPow(result, power);
       };
     }

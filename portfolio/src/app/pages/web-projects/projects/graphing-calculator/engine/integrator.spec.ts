@@ -94,3 +94,10 @@ describe('integrator', () => {
     expect(integrate((x) => x / Math.cos(x) ** 2, 1, 2)).toBe(Number.POSITIVE_INFINITY);
   });
 });
+
+describe('integrator bounds', () => {
+  it('returns NaN for a NaN bound', () => {
+    expect(integrate((x) => x, NaN, 1)).toBeNaN();
+    expect(integrate((x) => x, 0, NaN)).toBeNaN();
+  });
+});
