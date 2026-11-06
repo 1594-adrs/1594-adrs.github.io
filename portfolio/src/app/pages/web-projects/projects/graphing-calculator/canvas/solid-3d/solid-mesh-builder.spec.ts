@@ -197,4 +197,18 @@ describe('buildSolidGeometry — cross-section', () => {
     // s = upper - lower = 2 everywhere, so the semicircle bulge should reach s/2 = 1.
     expect(box.max.z).toBeCloseTo(1, 2);
   });
+
+  it('keeps the slices of a piece whose upper/lower order is swapped', () => {
+    const spec: SolidSpec = {
+      method: 'cross-section',
+      variable: 'x',
+      curves: [curve(() => -1), curve(() => 1)],
+      a: 0,
+      b: 1,
+      shape: 'square',
+    };
+    const pieces: SolidPiece[] = [{ a: 0, b: 1, upperIndex: 0, lowerIndex: 1 }];
+    const box = boundsOf(buildSolidGeometry(spec, pieces));
+    expect(box.max.z).toBeCloseTo(2, 6);
+  });
 });

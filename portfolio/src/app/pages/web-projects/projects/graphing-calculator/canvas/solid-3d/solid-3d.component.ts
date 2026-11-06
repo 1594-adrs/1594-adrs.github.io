@@ -112,6 +112,9 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
     this.scene?.render();
   };
 
+  // three.js re-initialises its GL state on restore, but this view only renders on demand.
+  private onContextRestored = () => this.scene?.render();
+
   private onTouchStart = (e: TouchEvent) => {
     if (e.touches.length === 1) {
       this.isDragging = true;
@@ -233,6 +236,7 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
     canvas.addEventListener('touchmove', this.onTouchMove, { passive: false });
     canvas.addEventListener('touchend', this.onTouchEnd);
     canvas.addEventListener('touchcancel', this.onTouchEnd);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
 
     this.ngZone.runOutsideAngular(() => {
       this.scene?.setBottomInset(this.bottomInset());
@@ -287,6 +291,7 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
       canvas.removeEventListener('touchmove', this.onTouchMove);
       canvas.removeEventListener('touchend', this.onTouchEnd);
       canvas.removeEventListener('touchcancel', this.onTouchEnd);
+      canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     }
     this.scene?.dispose();
     this.scene = null;

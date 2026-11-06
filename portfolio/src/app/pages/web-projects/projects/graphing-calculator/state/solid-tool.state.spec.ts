@@ -85,6 +85,42 @@ describe('SolidToolState', () => {
     expect(state.curveIndices()).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it('disables the unselected checkboxes once 5 curves are selected', () => {
+    state.connect(
+      signal<MathExpression[]>(['x', 'x+1', 'x+2', 'x+3', 'x+4', 'x+5'].map((r) => explicitFn(r))),
+    );
+    for (let i = 0; i < 5; i++) state.toggleCurve(i);
+    const options = state.curveOptions();
+    expect(options[5]).toEqual(
+      expect.objectContaining({ compatible: false, reason: 'At most 5 curves.' }),
+    );
+    expect(options[0].compatible).toBe(true);
+  });
+
+  it('keeps a selected curve that became hidden enabled so it can be unticked', () => {
+    const fns = signal<MathExpression[]>([explicitFn('x'), explicitFn('x^2')]);
+    state.connect(fns);
+    state.toggleCurve(0);
+    state.toggleCurve(1);
+    fns.update((f) => [f[0], { ...f[1], visible: false }]);
+    const hidden = state.curveOptions()[1];
+    expect(hidden.compatible).toBe(true);
+    expect(hidden.reason).toBe('Hidden curves are not used in the solid.');
+    state.toggleCurve(1);
+    expect(state.curveIndices()).toEqual([0]);
+  });
+
+  it('keeps the same spec when an unselected row is edited', () => {
+    const fns = signal<MathExpression[]>([explicitFn('x'), explicitFn('x^2')]);
+    state.connect(fns);
+    state.toggleCurve(0);
+    const before = state.spec();
+    fns.update((f) => [f[0], explicitFn('x^3')]);
+    expect(state.spec()).toBe(before);
+    fns.update((f) => [explicitFn('2x'), f[1]]);
+    expect(state.spec()).not.toBe(before);
+  });
+
   it('disables an explicit-y curve when the variable is x', () => {
     state.connect(signal<MathExpression[]>([explicitFn('x'), explicitYFn('y')]));
     state.toggleCurve(0);

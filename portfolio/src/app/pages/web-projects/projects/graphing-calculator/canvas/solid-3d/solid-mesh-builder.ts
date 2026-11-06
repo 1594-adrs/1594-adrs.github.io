@@ -134,6 +134,8 @@ function crossSectionPolygon(
   heightRatio: number | undefined,
 ): Vector3[] | null {
   if (!isFiniteNum(t) || !isFiniteNum(lowerVal) || !isFiniteNum(upperVal)) return null;
+  // A piece's upper/lower order can be stale past a missed crossing; the slice is still |U − L| wide.
+  if (upperVal < lowerVal) [lowerVal, upperVal] = [upperVal, lowerVal];
   const s = upperVal - lowerVal;
   if (!isFiniteNum(s) || s <= 0) return null;
   const mid = (lowerVal + upperVal) / 2;

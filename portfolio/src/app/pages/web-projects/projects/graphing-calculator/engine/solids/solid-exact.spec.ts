@@ -72,3 +72,11 @@ describe('recognizeExact false positives (H13)', () => {
     expect(recognizeExact((1088 * Math.PI) / 15)).toBe('1088π/15');
   });
 });
+
+describe('recognizeExact tiny values', () => {
+  it('reports 0 only for an exact zero, not for a micro-scale solid', () => {
+    expect(recognizeExact(0)).toBe('0');
+    expect(recognizeExact(1.047e-27)).toBeNull();
+    expect(recognizeExact(-7.58e-18)).toBeNull();
+  });
+});

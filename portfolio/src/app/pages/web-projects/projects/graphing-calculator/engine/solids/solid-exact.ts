@@ -52,7 +52,7 @@ function format(p: number, q: number, unit: string): string {
 
 export function recognizeExact(value: number): string | null {
   if (!Number.isFinite(value)) return null;
-  if (Math.abs(value) < 1e-12) return '0';
+  if (value === 0) return '0';
   if (Math.abs(value) > MAX_MAGNITUDE) return null;
 
   const tol = REL_TOL * Math.max(1, Math.abs(value));

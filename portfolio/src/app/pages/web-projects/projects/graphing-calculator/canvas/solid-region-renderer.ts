@@ -18,9 +18,8 @@ function boundaryValue(spec: SolidSpec, index: number | null, t: number, baselin
   return tryEval(spec.curves[index].fn, t);
 }
 
-function boundaryColor(spec: SolidSpec, piece: SolidPiece): string {
-  const idx = piece.upperIndex ?? piece.lowerIndex;
-  return idx === null ? '#00ff88' : spec.curves[idx].color;
+export function boundaryColor(spec: SolidSpec, piece: SolidPiece): string {
+  return canvasPalette().curve(spec.curves[piece.upperIndex ?? piece.lowerIndex ?? 0].color);
 }
 
 /** Maps a (variable-value, boundary-value) pair to screen coords for the current variable. */
