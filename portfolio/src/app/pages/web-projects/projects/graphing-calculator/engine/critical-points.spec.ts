@@ -214,3 +214,31 @@ describe('critical-points: zoomed-in views', () => {
     expect(findExtrema(Math.sin, -10, 10)).toHaveLength(6);
   });
 });
+
+describe('computePointsOfInterest: coincident points', () => {
+  it('x^2 and -x^2 give one entry at the origin with every label (was 5 stops at one dot)', () => {
+    const points = computePointsOfInterest(
+      [
+        { label: 'f1', fn: (x) => x * x },
+        { label: 'f2', fn: (x) => -x * x },
+      ],
+      -5,
+      5,
+    );
+    expect(points).toHaveLength(1);
+    expect(points[0].x).toBe(0);
+    expect(points[0].y).toBe(0);
+    expect(points[0].label.split(', ').sort()).toEqual([
+      'f1 & f2 intersection',
+      'max of f2',
+      'min of f1',
+      'root of f1',
+      'root of f2',
+    ]);
+  });
+
+  it('abs(x): the min and the root are one point at x = 0', () => {
+    const points = computePointsOfInterest([{ label: 'f1', fn: Math.abs }], -5, 5);
+    expect(points).toEqual([{ x: 0, y: 0, label: 'min of f1, root of f1' }]);
+  });
+});

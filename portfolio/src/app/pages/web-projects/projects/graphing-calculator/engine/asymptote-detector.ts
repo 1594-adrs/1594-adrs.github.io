@@ -8,9 +8,6 @@ export interface Asymptote {
   intercept?: number;
 }
 
-export type FunctionCategory =
-  'rational' | 'trigonometric' | 'polynomial' | 'exponential' | 'logarithmic' | 'other';
-
 const CACHE_LIMIT = 32;
 
 interface CacheEntry {
@@ -136,13 +133,8 @@ function detectCached(
     Math.round(BASE_VERTICAL_STEPS * PAD_MULTIPLIER),
   );
 
-  if (canHaveHorizontalAsymptote(ast)) {
-    detectHorizontal(fn, padXMin, padXMax, asymptotes);
-  }
-
-  if (canHaveObliqueAsymptote(ast)) {
-    detectOblique(fn, padXMin, padXMax, asymptotes);
-  }
+  detectHorizontal(fn, padXMin, padXMax, asymptotes);
+  detectOblique(fn, padXMin, padXMax, asymptotes);
 
   cache.set(id, { padXMin, padXMax, reqRange: range, all: asymptotes });
   if (cache.size > CACHE_LIMIT) {
@@ -153,160 +145,6 @@ function detectCached(
   return filterToRange(asymptotes, xMin, xMax);
 }
 
-function categorizeFunction(ast?: ExpressionNode): FunctionCategory {
-  if (!ast) return 'other';
-
-  const trigFunctions = new Set([
-    'sin',
-    'cos',
-    'tan',
-    'sec',
-    'csc',
-    'cot',
-    'asin',
-    'acos',
-    'atan',
-    'sinh',
-    'cosh',
-    'tanh',
-    'asinh',
-    'acosh',
-    'atanh',
-    'sech',
-    'csch',
-    'coth',
-  ]);
-
-  const logExpFunctions = new Set(['log', 'ln', 'exp', 'logb']);
-
-  function hasNodeType(node: ExpressionNode, types: string[]): boolean {
-    if (types.includes(node.type)) return true;
-    if (node.type === 'FunctionCall' || node.type === 'PoweredFunctionCall') {
-      if (trigFunctions.has(node.name)) return true;
-      if (logExpFunctions.has(node.name)) return true;
-      return hasNodeType(node.arg, types);
-    }
-    if (node.type === 'FunctionCallMultiArg') {
-      if (trigFunctions.has(node.name)) return true;
-      if (logExpFunctions.has(node.name)) return true;
-      return node.args.some((arg) => hasNodeType(arg, types));
-    }
-    if (node.type === 'BinaryOp') {
-      return hasNodeType(node.left, types) || hasNodeType(node.right, types);
-    }
-    if (node.type === 'UnaryOp') {
-      return hasNodeType(node.operand, types);
-    }
-    return false;
-  }
-
-  if (hasNodeType(ast, ['FunctionCall', 'FunctionCallMultiArg', 'PoweredFunctionCall'])) {
-    const trigNames = [
-      'sin',
-      'cos',
-      'tan',
-      'sec',
-      'csc',
-      'cot',
-      'asin',
-      'acos',
-      'atan',
-      'sinh',
-      'cosh',
-      'tanh',
-      'asinh',
-      'acosh',
-      'atanh',
-      'sech',
-      'csch',
-      'coth',
-    ];
-    const logExpNames = ['log', 'ln', 'exp', 'logb'];
-    const names = collectFunctionNames(ast);
-    if (names.some((n) => trigNames.includes(n))) return 'trigonometric';
-    if (names.some((n) => logExpNames.includes(n))) return 'exponential';
-  }
-
-  if (hasNodeType(ast, ['BinaryOp'])) {
-    if (hasDivision(ast)) return 'rational';
-  }
-
-  if (isPolynomial(ast)) return 'polynomial';
-
-  return 'other';
-}
-
-function collectFunctionNames(node: ExpressionNode): string[] {
-  const names: string[] = [];
-  function traverse(n: ExpressionNode) {
-    if (
-      n.type === 'FunctionCall' ||
-      n.type === 'FunctionCallMultiArg' ||
-      n.type === 'PoweredFunctionCall'
-    ) {
-      names.push(n.name);
-      if (n.type === 'FunctionCall' || n.type === 'PoweredFunctionCall') traverse(n.arg);
-      else if (n.type === 'FunctionCallMultiArg') n.args.forEach(traverse);
-    } else if (n.type === 'BinaryOp') {
-      traverse(n.left);
-      traverse(n.right);
-    } else if (n.type === 'UnaryOp') {
-      traverse(n.operand);
-    }
-  }
-  traverse(node);
-  return names;
-}
-
-function hasDivision(node: ExpressionNode): boolean {
-  if (node.type === 'BinaryOp' && node.operator === '/') return true;
-  if (node.type === 'BinaryOp') return hasDivision(node.left) || hasDivision(node.right);
-  if (node.type === 'UnaryOp') return hasDivision(node.operand);
-  if (node.type === 'FunctionCall' || node.type === 'PoweredFunctionCall')
-    return hasDivision(node.arg);
-  if (node.type === 'FunctionCallMultiArg') return node.args.some(hasDivision);
-  return false;
-}
-
-function isPolynomial(node: ExpressionNode): boolean {
-  if (node.type === 'NumberLiteral' || node.type === 'Variable') return true;
-  if (node.type === 'BinaryOp') {
-    if (node.operator === '^') {
-      if (
-        node.left.type === 'Variable' &&
-        node.right.type === 'NumberLiteral' &&
-        Number.isInteger(node.right.value) &&
-        node.right.value >= 0
-      ) {
-        return true;
-      }
-      return false;
-    }
-    if (['+', '-', '*'].includes(node.operator)) {
-      return isPolynomial(node.left) && isPolynomial(node.right);
-    }
-    return false;
-  }
-  if (node.type === 'UnaryOp') return isPolynomial(node.operand);
-  if (
-    node.type === 'FunctionCall' ||
-    node.type === 'FunctionCallMultiArg' ||
-    node.type === 'PoweredFunctionCall'
-  )
-    return false;
-  return false;
-}
-
-export function canHaveHorizontalAsymptote(ast?: ExpressionNode): boolean {
-  const category = categorizeFunction(ast);
-  return category === 'rational' || category === 'exponential' || category === 'logarithmic';
-}
-
-export function canHaveObliqueAsymptote(ast?: ExpressionNode): boolean {
-  const category = categorizeFunction(ast);
-  return category === 'rational';
-}
-
 function detectVertical(
   fn: (x: number) => number,
   xMin: number,
@@ -315,12 +153,15 @@ function detectVertical(
   steps: number = BASE_VERTICAL_STEPS,
 ): void {
   const dx = (xMax - xMin) / steps;
-  let prevY = safeEval(fn, xMin);
+  const ys = Array.from({ length: steps + 1 }, (_, i) => safeEval(fn, xMin + i * dx));
+  const mags = ys.filter((y): y is number => y !== null && y !== 0).map(Math.abs);
+  mags.sort((a, b) => a - b);
+  // A pole stands far above the curve's typical size; 100 alone misses tan(x)/1000.
+  const jump = Math.min(100, 100 * (mags[mags.length >> 1] ?? 1));
 
   for (let i = 1; i <= steps; i++) {
-    const x = xMin + i * dx;
-    const y = safeEval(fn, x);
-
+    const prevY = ys[i - 1];
+    const y = ys[i];
     const crosses =
       (prevY === null) !== (y === null) ||
       (prevY !== null &&
@@ -328,9 +169,10 @@ function detectVertical(
         Math.sign(prevY) !== Math.sign(y) &&
         Math.sign(prevY) !== 0 &&
         Math.sign(y) !== 0 &&
-        (Math.abs(prevY) > 100 || Math.abs(y) > 100));
+        (Math.abs(prevY) > jump || Math.abs(y) > jump));
     if (crosses) {
-      const vx = binarySearchAsymptote(fn, x - dx, x, dx);
+      // The bracket must be the sampled nodes: x - dx can round off a node sitting on the pole.
+      const vx = binarySearchAsymptote(fn, xMin + (i - 1) * dx, xMin + i * dx, dx);
       // One sample step is the resolution: a pole found again from its other side is the same pole.
       if (
         vx !== null &&
@@ -341,8 +183,6 @@ function detectVertical(
         result.push({ type: 'vertical', equation: `x = ${fmtVal(vx)}`, value: vx });
       }
     }
-
-    prevY = y;
   }
 }
 
@@ -504,12 +344,16 @@ function analyzeHorizontalTail(
   if (!converges) return null;
   // The limit is only known to ~2x the last drift: report the shortest decimal within that error,
   // so the two tails of 1/x give y = 0 instead of y = 0.0002 and y = -0.0002.
-  const err = 2 * drift;
+  return snap(limit, 2 * drift);
+}
+
+/** The shortest decimal within `err` of `v` (v itself when err is 0). */
+function snap(v: number, err: number): number {
   for (let q = 1; err > 0 && q >= err; q /= 10) {
-    const snapped = Math.round(limit / q) * q;
-    if (Math.abs(snapped - limit) <= err) return snapped;
+    const snapped = Math.round(v / q) * q;
+    if (Math.abs(snapped - v) <= err) return snapped;
   }
-  return limit;
+  return v;
 }
 
 function detectHorizontal(
@@ -524,75 +368,108 @@ function detectHorizontal(
   const scaleMultipliers = [0.25, 0.5, 0.75, 1, 2, 4];
   const samplesPerScale = 20;
 
-  const limits = [
-    analyzeHorizontalTail(fn, baseScale, scaleMultipliers, samplesPerScale, 1),
-    analyzeHorizontalTail(fn, baseScale, scaleMultipliers, samplesPerScale, -1),
-  ].filter((v): v is number => v !== null);
-
-  for (const limit of limits) {
+  for (const dir of [1, -1] as const) {
+    const avg = analyzeHorizontalTail(fn, baseScale, scaleMultipliers, samplesPerScale, dir);
+    if (avg === null || isFlatTail(fn, dir, baseScale)) continue;
+    const s = dir * baseScale;
+    const noise = 1e-12 * Math.max(1, Math.abs(avg));
+    const [y1, y2, y4] = [1, 2, 4].map((k) => safeEval(fn, k * s));
+    // A limit is approached faster each time x doubles; ln(x) + 1000 or x^0.01 never settle.
+    if (y1 !== null && y2 !== null && y4 !== null) {
+      const d1 = Math.abs(y2 - y1);
+      const d2 = Math.abs(y4 - y2);
+      if (!(d2 <= noise || d2 < 0.9 * d1)) continue;
+    }
+    // The c/x-free fit pins the value (atan(x): 1.5708, where the tail average gives 1.5710).
+    const near = fitTail(fn, s);
+    const far = fitTail(fn, 2 * s);
+    const err = near && far ? 2 * Math.abs(far.b - near.b) + noise : Infinity;
+    const limit = far && err <= 1e-3 * Math.max(1, Math.abs(avg)) ? snap(far.b, err) : avg;
     if (!result.some((a) => a.type === 'horizontal' && Math.abs(a.value - limit) < 1e-6)) {
-      const eq = `y = ${fmtVal(limit)}`;
-      result.push({ type: 'horizontal', equation: eq, value: limit });
+      result.push({ type: 'horizontal', equation: `y = ${fmtVal(limit)}`, value: limit });
     }
   }
 }
 
+/** f is the same constant on the whole tail from |x| = 1 out (5, x/abs(x)): the curve is the line. */
+function isFlatTail(fn: (x: number) => number, dir: 1 | -1, scale: number): boolean {
+  const y0 = safeEval(fn, dir);
+  for (let x = 2; x <= Math.min(scale, 1e300); x *= 2)
+    if (safeEval(fn, dir * x) !== y0) return false;
+  return true;
+}
+
+/**
+ * Line m*x + b through f at s, s/2 and s/4 with the c/x term of a rational tail removed
+ * (f = m*x + b + c/x is solved exactly, in the variable t = x/s so the system stays well scaled).
+ */
+function fitTail(fn: (x: number) => number, s: number): { m: number; b: number; c: number } | null {
+  const y1 = safeEval(fn, s);
+  const y2 = safeEval(fn, s / 2);
+  const y3 = safeEval(fn, s / 4);
+  if (y1 === null || y2 === null || y3 === null) return null;
+  const ms = (4 / 3) * (2 * y1 - 3 * y2 + y3);
+  const c = ms / 2 - (y1 - y2);
+  return { m: ms / s, b: y1 - ms - c, c: c * s };
+}
+
+/** One oblique asymptote per tail (x -> +inf, x -> -inf), so sqrt(x^2+1) gets y = x and y = -x. */
 function detectOblique(
   fn: (x: number) => number,
   xMin: number,
   xMax: number,
   result: Asymptote[],
 ): void {
-  if (result.some((a) => a.type === 'horizontal')) return;
-
-  const largeX = Math.max(Math.abs(xMin), Math.abs(xMax)) * 100;
-  const y1 = safeEval(fn, largeX);
-  const y2 = safeEval(fn, largeX * 0.5);
-
-  if (y1 === null || y2 === null || !isFinite(y1) || !isFinite(y2)) return;
-
-  const m = (y1 - y2) / (largeX - largeX * 0.5);
-  const b = y1 - m * largeX;
-
-  if (!isFinite(m) || !isFinite(b)) return;
-  // A near-zero slope here is really a (missed) horizontal asymptote, not an
-  // oblique one — never surface it as a spurious near-flat "oblique" line.
-  if (Math.abs(m) < 1e-2) return;
-
-  const yNeg = safeEval(fn, -largeX);
-  if (yNeg !== null) {
-    const mNeg = yNeg / -largeX;
-    if (Math.abs(mNeg - m) > 0.1) return;
-  }
-
-  const residual = (x: number) => {
-    const y = safeEval(fn, x);
-    return y !== null ? Math.abs(y - (m * x + b)) : 0;
-  };
-  const avgResidual =
-    (residual(largeX * 0.5) + residual(-largeX * 0.5) + residual(largeX * 0.25)) / 3;
-
-  if (!(avgResidual < Math.abs(m * largeX * 0.01) + 1)) return;
-
-  // Reject a candidate line that already fits the function almost exactly at
-  // a moderate (non-asymptotic) distance — that's not an asymptote being
-  // approached, it's the function itself (e.g. (x^2-1)/(x-1) === x+1 for all
-  // x != 1: the "oblique" line isn't a limit, it's an exact, removable-hole
-  // identity). A genuine oblique asymptote still has a real, shrinking-but
-  // present residual well short of `largeX`.
   const scale = Math.max(Math.abs(xMin), Math.abs(xMax));
-  const nearXCandidates = [0.2, 0.3, 0.5, 0.7]
-    .map((f) => f * scale)
-    .filter(
-      (nx) => !result.some((a) => a.type === 'vertical' && Math.abs(a.value - nx) < 0.05 * scale),
-    );
-  const hasMeaningfulResidual = nearXCandidates.some(
-    (nx) => residual(nx) > 1e-4 || residual(-nx) > 1e-4,
-  );
-  if (!hasMeaningfulResidual) return;
+  for (const dir of [1, -1]) {
+    const s = dir * scale * 100;
+    const near = fitTail(fn, s);
+    const far = fitTail(fn, 2 * s);
+    if (!near || !far) continue;
+    // Both fits must agree: x + sin(x), x^0.9 or x*ln(x) give a different line at each scale.
+    const noise = 1e-12 * Math.abs(far.m * s);
+    const errM = 2 * Math.abs(far.m - near.m);
+    const errB = 2 * Math.abs(far.b - near.b) + noise;
+    const tolB = 1e-3 * Math.max(1, Math.abs(far.b));
+    if (!(errM <= 1e-6 * Math.max(1, Math.abs(far.m)) && errB <= tolB)) continue;
+    // Off the fit nodes too: the nodes s, s/2, s/4 can alias a period (sin(x) is 0 at all of them
+    // when the view is [0, 2pi]).
+    const xc = Math.SQRT1_2 * s;
+    const yc = safeEval(fn, xc);
+    if (yc === null || !(Math.abs(yc - (far.m * xc + far.b + far.c / xc)) <= tolB)) continue;
+    const m = snap(far.m, errM);
+    const b = snap(far.b, errB);
+    // A near-zero slope is a horizontal asymptote, reported by detectHorizontal.
+    if (Math.abs(m) < 1e-2) continue;
+    const same = (a: Asymptote) =>
+      a.type === 'oblique' &&
+      Math.abs(a.value - m) < 1e-6 &&
+      Math.abs((a.intercept ?? 0) - b) < 1e-6;
+    if (result.some(same)) continue;
 
-  const eq = `y = ${fmtVal(m)}x + ${fmtVal(b)}`;
-  result.push({ type: 'oblique', equation: eq, value: m, intercept: b });
+    // f equal to the line short of the asymptotic range is the function itself, not a limit:
+    // (x^2-1)/(x-1) is x+1 with a hole, abs(x) is x for x > 0.
+    const residual = (x: number) => {
+      const y = safeEval(fn, x);
+      return y !== null ? Math.abs(y - (m * x + b)) : 0;
+    };
+    const meaningful = [0.2, 0.3, 0.5, 0.7]
+      .map((f) => dir * f * scale)
+      .filter(
+        (nx) => !result.some((a) => a.type === 'vertical' && Math.abs(a.value - nx) < 0.05 * scale),
+      )
+      .some((nx) => residual(nx) > 1e-4);
+    if (!meaningful) continue;
+
+    result.push({ type: 'oblique', equation: fmtLine(m, b), value: m, intercept: b });
+  }
+}
+
+function fmtLine(m: number, b: number): string {
+  const sm = fmtVal(m);
+  const slope = sm === '1' ? 'x' : sm === '-1' ? '-x' : `${sm}x`;
+  const sb = fmtVal(Math.abs(b));
+  return /^0(\.0+)?$/.test(sb) ? `y = ${slope}` : `y = ${slope} ${b < 0 ? '-' : '+'} ${sb}`;
 }
 
 function safeEval(fn: (x: number) => number, x: number): number | null {

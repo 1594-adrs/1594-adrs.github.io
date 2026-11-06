@@ -332,6 +332,13 @@ describe('conic-detector', () => {
       },
     );
 
+    it.each(['x^2=4', 'y^2=9', 'x^2=-1', 'x^2=0', 'x^2-5x+6=0', 'y^2+2y=3'])(
+      '%s (lines or empty, no linear term in the other variable) is not a parabola',
+      (eq) => {
+        expect(detectConic(parseEquation(eq))).toBeNull();
+      },
+    );
+
     it('still detects y^2=4x, a shifted hyperbola and x^2+y^2=4x', () => {
       const p = detectConic(parseEquation('y^2=4x'));
       expect(p?.type).toBe('parabola');
