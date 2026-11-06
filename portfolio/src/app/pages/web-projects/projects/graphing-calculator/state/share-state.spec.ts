@@ -91,11 +91,11 @@ describe('share-state', () => {
     expect(parseShareState(encoded)).toBeNull();
   });
 
-  it('reads a v1 link (no derivative/tangent fields) and upgrades it to v2', () => {
-    const v1 = { ...makeState(), v: 1 };
-    const parsed = parseShareState(serializeShareState(v1));
+  it.each([1, 2])('reads a v%i link (no later fields) and upgrades it to v3', (v) => {
+    const old = { ...makeState(), v };
+    const parsed = parseShareState(serializeShareState(old));
     expect(parsed).toEqual({ ...makeState(), v: SHARE_STATE_VERSION });
-    expect(SHARE_STATE_VERSION).toBe(2);
+    expect(SHARE_STATE_VERSION).toBe(3);
     expect(parsed?.tangent).toBeUndefined();
     expect(parsed?.functions[0].derivative).toBeUndefined();
   });

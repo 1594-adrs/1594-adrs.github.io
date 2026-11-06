@@ -90,11 +90,11 @@ export class IntegralExtrasState {
     this.integral = activeIntegral;
   }
 
-  /** The integral tool's row, with the component's `results` rules (visible, has ast, not x = g(y)). */
+  /** The integral tool's row, with the component's `results` rules (a visible y = f(x) row). */
   private row = computed(() => {
     const intg = this.integral();
     const expr = intg ? this.functions()[intg.fnIndex] : undefined;
-    return intg && expr?.ast && expr.visible && expr.mode !== 'explicit-y' && expr.mode !== 'polar'
+    return intg && expr?.ast && expr.visible && expr.mode === 'explicit'
       ? { intg, expr, ast: expr.ast }
       : null;
   });

@@ -211,7 +211,8 @@ export function tangentAt(
 ): TangentReadout | null {
   const curve = differentialCurveOf(fn);
   if (!curve) return null;
-  if (angleUnit === 'deg' && rowAsts(fn).some(usesAngleUnit)) {
+  // Polar θ in degrees is not the drawing angle, which the tangent formula assumes.
+  if (angleUnit === 'deg' && (fn.mode === 'polar' || rowAsts(fn).some(usesAngleUnit))) {
     return {
       kind: 'unavailable',
       x: NaN,

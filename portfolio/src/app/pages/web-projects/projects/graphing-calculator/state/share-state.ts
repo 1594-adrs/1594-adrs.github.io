@@ -1,13 +1,27 @@
-import type { OverlapMode } from '../models/calculator.models';
+import type { CurveMode, OverlapMode } from '../models/calculator.models';
 import { FUNCTION_COLORS } from '../utils/color';
 import { MAX_CURVE_ROWS, MAX_SLIDER_ROWS } from '../models/calculator.models';
 import { sliderName } from '../engine/mode-detector';
 import type { CrossSectionShape, SolidMethod } from '../engine/solids/solid.types';
+import type { RiemannRule } from '../engine/riemann';
+import type { CalculusMode, LimitSide } from './calculus-tool.state';
+import type { OdeSolver } from './calculus-f8-view';
 
-/** Current on-the-wire share format. v2 adds the optional f′ toggles and the tangent toggle;
- *  v1 links (same shape without them) still load. Any other version is ignored. */
-export const SHARE_STATE_VERSION = 2;
-const READABLE_VERSIONS: readonly unknown[] = [1, 2];
+/** Current on-the-wire share format. v2 adds the f′ and tangent toggles; v3 the view settings
+ *  (angle unit, grid, theme, normal, value table, curve type), Riemann and calculus state.
+ *  Older links (same shape without them) still load. Any other version is ignored. */
+export const SHARE_STATE_VERSION = 3;
+const READABLE_VERSIONS: readonly unknown[] = [1, 2, 3];
+
+/** Curve types a row can be forced to (the row's type button). */
+export type ShareCurveMode = Exclude<CurveMode, 'slider'>;
+const CURVE_MODES: readonly string[] = [
+  'explicit',
+  'explicit-y',
+  'parametric',
+  'polar',
+  'implicit',
+];
 
 interface ShareFunction {
   raw: string;
@@ -17,6 +31,8 @@ interface ShareFunction {
   derivative?: boolean;
   /** Slider rows (`a = 2`): the range. Optional, so v2 keeps loading either way (no bump). */
   slider?: { min: number; max: number; step: number };
+  /** v3: curve type chosen with the row's type button (only written when forced). */
+  mode?: ShareCurveMode;
 }
 
 interface ShareViewport {
@@ -56,6 +72,31 @@ interface ShareTool {
   solid?: ShareSolidTool;
 }
 
+/** Calculus panel text fields, restored verbatim (each is a signal of CalculusToolState). */
+export const CALCULUS_TEXT_KEYS = [
+  'limitX0Text',
+  'newtonX0Text',
+  'stepsText',
+  'taylorCenterText',
+  'taylorOrderText',
+  'odeSlopeText',
+  'odeX0Text',
+  'odeY0Text',
+  'odeStepText',
+  'odeXEndText',
+  'seriesTermText',
+  'seriesStartText',
+] as const;
+export type CalculusTextKey = (typeof CALCULUS_TEXT_KEYS)[number];
+
+export interface ShareCalculus {
+  mode: CalculusMode;
+  fnIndex: number;
+  side: LimitSide;
+  odeMethod: OdeSolver;
+  texts: Partial<Record<CalculusTextKey, string>>;
+}
+
 export interface ShareState {
   v: number;
   functions: ShareFunction[];
@@ -63,6 +104,16 @@ export interface ShareState {
   tool: ShareTool;
   /** v2: tangent at the trace point (only written when true). */
   tangent?: boolean;
+  /** v3 fields below are only written when they differ from the default. */
+  normal?: boolean;
+  angle?: 'deg';
+  grid?: 'polar' | 'none';
+  theme?: 'light';
+  /** Row whose table of values is open. */
+  table?: number;
+  riemann?: { rule: RiemannRule; n: string };
+  /** Present when the calculus panel is open. */
+  calculus?: ShareCalculus;
 }
 
 function toBase64Url(json: string): string {
@@ -110,7 +161,8 @@ function decodeIntegralBound(v: unknown): number | null {
 
 /** Rows in a link: curves and sliders are capped separately (see parseShareState). */
 const MAX_FUNCTIONS = MAX_CURVE_ROWS + MAX_SLIDER_ROWS;
-const MAX_RAW_LENGTH = 500;
+/** Longest row text, in the app and in links (the parser caps each parsed piece at the same). */
+export const MAX_RAW_LENGTH = 500;
 const MAX_VIEWPORT_ABS = 1e9;
 const MIN_RELATIVE_WIDTH = 1e-9;
 const MAX_TOOL_BOUND = 1e6;
@@ -127,6 +179,10 @@ const SHAPES: readonly string[] = [
   'semicircle',
 ];
 const OVERLAP_MODES: readonly string[] = ['pairwise', 'all'];
+const RIEMANN_RULES: readonly string[] = ['left', 'right', 'mid', 'trap', 'simpson'];
+const CALCULUS_MODES: readonly string[] = ['limit', 'newton', 'taylor', 'ode', 'series'];
+const LIMIT_SIDES: readonly string[] = ['both', '-', '+'];
+const ODE_SOLVERS: readonly string[] = ['rk45', 'euler', 'rk4'];
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -140,7 +196,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  *  An invalid `color` is replaced by the palette color for its slot. */
 function sanitizeFunction(f: unknown, index: number): ShareFunction | null {
   if (!isRecord(f)) return null;
-  const { raw, color, visible, derivative, slider } = f;
+  const { raw, color, visible, derivative, slider, mode } = f;
   if (typeof raw !== 'string' || raw.length > MAX_RAW_LENGTH) return null;
   if (typeof visible !== 'boolean') return null;
   const safeColor =
@@ -151,6 +207,7 @@ function sanitizeFunction(f: unknown, index: number): ShareFunction | null {
   if (derivative === true) out.derivative = true;
   const bounds = sanitizeSlider(slider);
   if (bounds) out.slider = bounds;
+  if (typeof mode === 'string' && CURVE_MODES.includes(mode)) out.mode = mode as ShareCurveMode;
   return out;
 }
 
@@ -263,6 +320,52 @@ function sanitizeTool(t: unknown): ShareTool | null {
   return tool;
 }
 
+function isRowIndex(v: unknown, rows: number): v is number {
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) < rows;
+}
+
+function sanitizeRiemann(v: unknown): ShareState['riemann'] | null {
+  if (!isRecord(v)) return null;
+  const { rule, n } = v;
+  if (typeof rule !== 'string' || !RIEMANN_RULES.includes(rule) || !isBoundText(n)) return null;
+  return { rule: rule as RiemannRule, n };
+}
+
+function sanitizeCalculus(v: unknown, rows: number): ShareCalculus | null {
+  if (!isRecord(v)) return null;
+  const { mode, fnIndex, side, odeMethod, texts } = v;
+  if (typeof mode !== 'string' || !CALCULUS_MODES.includes(mode)) return null;
+  if (typeof side !== 'string' || !LIMIT_SIDES.includes(side)) return null;
+  if (typeof odeMethod !== 'string' || !ODE_SOLVERS.includes(odeMethod)) return null;
+  if (!isRowIndex(fnIndex, Math.max(rows, 1)) || !isRecord(texts)) return null;
+  const out: ShareCalculus['texts'] = {};
+  for (const key of CALCULUS_TEXT_KEYS) {
+    const t = texts[key];
+    if (typeof t === 'string' && t.length <= MAX_RAW_LENGTH) out[key] = t;
+  }
+  return {
+    mode: mode as CalculusMode,
+    fnIndex,
+    side: side as LimitSide,
+    odeMethod: odeMethod as OdeSolver,
+    texts: out,
+  };
+}
+
+/** v3 view settings; an invalid one is dropped, never the link. */
+function sanitizeSettings(parsed: Record<string, unknown>, state: ShareState): void {
+  const rows = state.functions.length;
+  if (parsed['normal'] === true) state.normal = true;
+  if (parsed['angle'] === 'deg') state.angle = 'deg';
+  if (parsed['grid'] === 'polar' || parsed['grid'] === 'none') state.grid = parsed['grid'];
+  if (parsed['theme'] === 'light') state.theme = 'light';
+  if (isRowIndex(parsed['table'], rows)) state.table = parsed['table'];
+  const riemann = sanitizeRiemann(parsed['riemann']);
+  if (riemann) state.riemann = riemann;
+  const calculus = sanitizeCalculus(parsed['calculus'], rows);
+  if (calculus) state.calculus = calculus;
+}
+
 /** Strictly validates and sanitizes the decoded object and its version. Returns a freshly
  *  built state (unknown fields dropped), or null on any parse or validation failure, so a
  *  bad/foreign link is ignored rather than partially applied. A malformed tool body only
@@ -300,6 +403,7 @@ export function parseShareState(encoded: string): ShareState | null {
       tool,
     };
     if (parsed['tangent'] === true) state.tangent = true;
+    sanitizeSettings(parsed, state);
     return state;
   } catch {
     return null;

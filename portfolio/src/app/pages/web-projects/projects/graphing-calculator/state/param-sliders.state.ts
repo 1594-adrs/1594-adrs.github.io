@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { computed, inject, Injectable, PLATFORM_ID, signal, type OnDestroy } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { WritableSignal } from '@angular/core';
 import type { MathExpression, SliderBounds } from '../models/calculator.models';
@@ -12,6 +12,7 @@ import {
   type SliderRowValue,
 } from '../engine/params';
 import { FUNCTION_COLORS } from '../utils/color';
+import { withRowId } from './row-identity';
 
 export const DEFAULT_SLIDER_BOUNDS: SliderBounds = { min: -10, max: 10, step: 0.1 };
 /** Same cap as share links (share-state MAX_TOOL_BOUND), so every range round-trips. */
@@ -99,7 +100,7 @@ function changedNames(a: SliderEnv, b: SliderEnv): Set<string> {
  * Owns re-reading the rows that depend on a parameter when it changes.
  */
 @Injectable()
-export class ParamSlidersState {
+export class ParamSlidersState implements OnDestroy {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private functions: WritableSignal<MathExpression[]> = signal([]);
   private parseRow: RowParser = (fn) => fn;
@@ -199,16 +200,22 @@ export class ParamSlidersState {
       return false;
     }
     if (sliderEnv(fns.map((f) => f.raw)).claimed.has(name)) return false;
-    const row: MathExpression = {
+    const row: MathExpression = withRowId({
       raw: '',
       ast: null,
       color: FUNCTION_COLORS[fns.length % FUNCTION_COLORS.length],
       visible: true,
       mode: 'explicit',
       error: null,
-    };
+    });
     this.functions.set([...fns, row]);
     this.updateRow(fns.length, `${name} = 1`);
     return true;
+  }
+
+  ngOnDestroy(): void {
+    if (this.frame !== null && this.isBrowser) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.pending.clear();
   }
 }

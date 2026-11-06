@@ -1,15 +1,21 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { GraphingCalculatorComponent } from './graphing-calculator.component';
 import { evalExpression, evaluate } from './engine/evaluator';
-import { buildShareHash, extractShareFragment, parseShareState } from './state/share-state';
+import {
+  buildShareHash,
+  extractShareFragment,
+  parseShareState,
+  serializeShareState,
+} from './state/share-state';
 import { MAX_CURVE_ROWS, MAX_SLIDER_ROWS } from './models/calculator.models';
 import { FUNCTION_COLORS } from './utils/color';
 import { LIGHT_PALETTE } from './canvas/palette';
 
 describe('GraphingCalculatorComponent', () => {
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [GraphingCalculatorComponent],
       providers: [provideRouter([])],
@@ -18,6 +24,7 @@ describe('GraphingCalculatorComponent', () => {
 
   afterEach(() => {
     window.location.hash = '';
+    localStorage.clear();
   });
 
   it('restores functions/viewport from an initial #s= share hash on load', () => {
@@ -256,7 +263,7 @@ describe('GraphingCalculatorComponent', () => {
     comp.addFunction();
     comp.updateExpression(1, 'x^2+y^2-4=0');
     comp.toggleSolidTool();
-    comp.solidToolState.toggleCurve(1);
+    expect(comp.solidToolState.curveIndices()).toEqual([1]);
     comp.solidToolState.setA('-2');
     comp.solidToolState.setB('2');
     const spec = comp.solidToolState.spec();
@@ -272,7 +279,7 @@ describe('GraphingCalculatorComponent', () => {
     comp.addFunction();
     comp.updateExpression(1, 'x^2+y^2-4=0');
     comp.toggleSolidTool();
-    comp.solidToolState.toggleCurve(1);
+    expect(comp.solidToolState.curveIndices()).toEqual([1]);
     comp.solidToolState.setA('-2');
     comp.solidToolState.setB('2');
     const result = comp.solidToolState.result();
@@ -1029,7 +1036,7 @@ describe('GraphingCalculatorComponent', () => {
         expect(comp.canUseWithTools(comp.functions()[0])).toBe(true);
         comp.toggleSolidTool();
         const st = comp.solidToolState;
-        st.toggleCurve(0);
+        expect(st.curveIndices()).toEqual([0]);
         st.setA('-2');
         st.setB('2');
         expect(st.spec()!.curves[0].fn(0)).toBeCloseTo(-2, 9);
@@ -1040,7 +1047,7 @@ describe('GraphingCalculatorComponent', () => {
         const comp = setup('x = sqrt(y) {0 <= y <= 4}');
         comp.toggleSolidTool();
         const st = comp.solidToolState;
-        st.toggleCurve(0);
+        expect(st.curveIndices()).toEqual([0]);
         expect(st.variable()).toBe('y');
         expect([st.aText(), st.bText()]).toEqual(['0', '4']);
         expect(st.result()!.volume).toBeCloseTo(8 * Math.PI, 4);
@@ -1082,12 +1089,155 @@ describe('GraphingCalculatorComponent', () => {
       comp.addFunction();
       comp.updateExpression(1, 'x^2+y^2-4=0');
       comp.toggleSolidTool();
-      comp.solidToolState.toggleCurve(1);
+      expect(comp.solidToolState.curveIndices()).toEqual([1]);
       comp.solidToolState.setA('-2');
       comp.solidToolState.setB('2');
       comp.show3DSolid.set(true);
       comp.exportPng();
       expect(comp.shareNotice()).toBe('The 3D view is not ready to export.');
+    });
+  });
+
+  describe('undo, autosave and share links', () => {
+    const AUTOSAVE_KEY = 'graphing-calculator:autosave';
+    const stateWith = (raw: string) => ({
+      v: 3,
+      functions: [{ raw, color: '#ff6b35', visible: true }],
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+      tool: { active: null },
+    });
+    const savedRaw = () => parseShareState(localStorage.getItem(AUTOSAVE_KEY)!)?.functions[0].raw;
+    const saveNow = (comp: GraphingCalculatorComponent) =>
+      (comp as unknown as { saveNow(): void }).saveNow();
+
+    it('restores the autosave when there is no link', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.functions()[0].raw).toBe('x^3');
+    });
+
+    it('a link opens over the autosave as an undo step and does not overwrite it unchanged', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      window.location.hash = buildShareHash(stateWith('cos(x)'));
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      expect(comp.functions()[0].raw).toBe('cos(x)');
+      expect(comp.shareNotice()).toContain('Undo brings back your previous work');
+
+      saveNow(comp);
+      expect(savedRaw()).toBe('x^3');
+
+      fixture.detectChanges();
+      expect(comp.history.canUndo()).toBe(true);
+      comp.undo();
+      expect(comp.functions()[0].raw).toBe('x^3');
+      comp.redo();
+      comp.updateExpression(0, 'cos(2x)');
+      comp.paramSliders.flush();
+      saveNow(comp);
+      expect(savedRaw()).toBe('cos(2x)');
+    });
+
+    it('an invalid link keeps the autosave', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      window.location.hash = '#s=not-valid-base64!!!';
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.functions()[0].raw).toBe('x^3');
+      expect(fixture.componentInstance.shareNotice()).toContain('Ignored an invalid share link');
+    });
+
+    it('drops a share fragment the router writes back after navigating', async () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      // The test platform's router never touches the real URL: put the fragment back by hand.
+      history.replaceState(null, '', buildShareHash(stateWith('x^3')));
+      await TestBed.inject(Router).navigateByUrl('/');
+      expect(window.location.hash).toBe('');
+      expect(fixture.componentInstance.functions()[0].raw).toBe('sin(x)');
+    });
+
+    it('the Undo and Redo buttons step through changes', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      const button = (name: string) =>
+        [...el.querySelectorAll<HTMLButtonElement>('.panel-footer button')].find(
+          (b) => b.textContent?.trim() === name,
+        )!;
+      expect(button('Undo').disabled).toBe(true);
+      comp.updateExpression(0, 'x^2');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(button('Undo').disabled).toBe(false);
+      button('Undo').click();
+      fixture.detectChanges();
+      expect(comp.functions()[0].raw).toBe('sin(x)');
+      button('Redo').click();
+      expect(comp.functions()[0].raw).toBe('x^2');
+    });
+  });
+
+  describe('row feedback', () => {
+    it('hides a row error while typing and shows it on blur', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      comp.updateExpression(0, '2*');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(comp.functions()[0].error).toBeTruthy();
+      expect(el.querySelector('#fn-error-0')).toBeNull();
+      comp.onInputBlur();
+      fixture.detectChanges();
+      expect(el.querySelector('#fn-error-0')?.textContent).toContain('incomplete');
+    });
+
+    it('offers examples while every row is empty', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      const examples = () =>
+        el.querySelectorAll<HTMLButtonElement>('[aria-label="Examples"] button');
+      expect(examples().length).toBe(0);
+      comp.updateExpression(0, '');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(examples().length).toBe(3);
+      examples()[0].click();
+      comp.paramSliders.flush();
+      expect(comp.functions()[0].raw).toBe('x^2 + y^2 = 4');
+    });
+
+    it('the integral tool integrates the curve picked in its radio group', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      comp.updateExpression(0, 'y=x^2');
+      comp.addFunction();
+      comp.updateExpression(1, 'y=x+1');
+      comp.paramSliders.flush();
+      comp.activateIntegral();
+      fixture.detectChanges();
+      const radios = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+        '[aria-label="Curve to integrate"] input[type="radio"]',
+      );
+      expect(radios.length).toBe(2);
+      expect(radios[0].checked).toBe(true);
+      radios[1].click();
+      expect(comp.activeIntegral()!.fnIndex).toBe(1);
+    });
+
+    it('the default end of a polar range follows the angle unit', () => {
+      const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance;
+      expect(comp.turnText()).toBe('2*pi');
+      comp.toggleAngleUnit();
+      expect(comp.turnText()).toBe('360');
     });
   });
 });
