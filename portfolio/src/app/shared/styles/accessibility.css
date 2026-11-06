@@ -39,3 +39,28 @@ a:focus-visible {
   white-space: nowrap;
   border-width: 0;
 }
+
+@media print {
+  .about-container,
+  .experience-container,
+  .reveal-container {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .crt-overlay,
+  .noise-overlay,
+  app-loading-screen,
+  app-phosphor-field,
+  app-navbar,
+  app-progress-bar,
+  app-social-buttons {
+    display: none !important;
+  }
+
+  html,
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

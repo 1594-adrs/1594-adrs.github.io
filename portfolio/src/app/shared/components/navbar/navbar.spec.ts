@@ -51,4 +51,26 @@ describe('Navbar', () => {
     expect(component.isMenuOpen()).toBeFalsy();
     expect(component.activeLink()).toBe('about');
   });
+
+  it('observes sections with a viewport band so tall sections on phones still activate', () => {
+    const options: IntersectionObserverInit[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(_cb: IntersectionObserverCallback, opts: IntersectionObserverInit) {
+          options.push(opts);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const section = document.createElement('section');
+    section.id = 'about';
+    document.body.appendChild(section);
+    const fixture = TestBed.createComponent(Navbar);
+    fixture.componentInstance.reobserve();
+    section.remove();
+    vi.unstubAllGlobals();
+    expect(options.at(-1)).toEqual({ rootMargin: '-35% 0px -60% 0px', threshold: 0 });
+  });
 });

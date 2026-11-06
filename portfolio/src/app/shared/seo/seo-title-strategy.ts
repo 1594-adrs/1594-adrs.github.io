@@ -66,27 +66,55 @@ export class SeoTitleStrategy extends TitleStrategy {
     link.setAttribute('href', href);
   }
 
-  /** Adds a page-specific JSON-LD node (only the calculator has one so far). */
   private setStructuredData(pageKey: PageKey | undefined, absoluteUrl: string): void {
     const existing = this.document.getElementById('ld-json-page');
     existing?.remove();
 
-    if (pageKey !== 'calculator') {
+    const node = this.structuredDataNode(pageKey, absoluteUrl);
+    if (!node) {
       return;
     }
 
     const script = this.document.createElement('script');
     script.id = 'ld-json-page';
     script.type = 'application/ld+json';
-    script.text = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      name: 'Graphing Calculator',
-      url: absoluteUrl,
-      applicationCategory: 'EducationalApplication',
-      operatingSystem: 'Web',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    });
+    script.text = JSON.stringify({ '@context': 'https://schema.org', ...node });
     this.document.head.appendChild(script);
+  }
+
+  private structuredDataNode(
+    pageKey: PageKey | undefined,
+    absoluteUrl: string,
+  ): Record<string, unknown> | null {
+    const person = { '@id': `${SITE.url}/#person` };
+    if (pageKey === 'home') {
+      return {
+        '@type': 'ProfilePage',
+        '@id': `${SITE.url}/#profilepage`,
+        url: absoluteUrl,
+        name: PAGE_META.home.title,
+        isPartOf: { '@id': `${SITE.url}/#website` },
+        mainEntity: person,
+      };
+    }
+    if (pageKey === 'calculator') {
+      return {
+        '@type': 'SoftwareApplication',
+        name: 'Graphing Calculator',
+        url: absoluteUrl,
+        description: PAGE_META.calculator.description,
+        image: `${SITE.url}${SITE.ogImage}`,
+        author: person,
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web',
+        featureList: [
+          'Function, implicit curve and conic plotting',
+          'Definite integrals and areas between curves',
+          'Solids of revolution in 3D',
+        ],
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      };
+    }
+    return null;
   }
 }

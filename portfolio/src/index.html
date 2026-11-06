@@ -115,14 +115,6 @@
             "url": "https://1594-adrs.github.io/",
             "name": "Andrés Rincón — Portfolio",
             "inLanguage": "en"
-          },
-          {
-            "@type": "ProfilePage",
-            "@id": "https://1594-adrs.github.io/#profilepage",
-            "url": "https://1594-adrs.github.io/",
-            "name": "Andrés Rincón — Software Developer · Full Stack",
-            "isPartOf": { "@id": "https://1594-adrs.github.io/#website" },
-            "mainEntity": { "@id": "https://1594-adrs.github.io/#person" }
           }
         ]
       }
@@ -133,7 +125,14 @@
     <a
       href="#main-content"
       class="skip-link"
-      onclick="var m=document.getElementById('main-content');if(m){event.preventDefault();m.focus();m.scrollIntoView()}"
+      onclick="
+        var m = document.getElementById('main-content');
+        if (m) {
+          event.preventDefault();
+          m.focus();
+          m.scrollIntoView();
+        }
+      "
       >Skip to content</a
     >
     <app-root></app-root>

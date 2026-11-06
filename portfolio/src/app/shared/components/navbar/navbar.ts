@@ -77,7 +77,7 @@ export class Navbar implements AfterViewInit, OnDestroy {
           }
         }
       },
-      { threshold: 0.35 },
+      { rootMargin: '-35% 0px -60% 0px', threshold: 0 },
     );
 
     sections.forEach((section) => this.observer!.observe(section));
