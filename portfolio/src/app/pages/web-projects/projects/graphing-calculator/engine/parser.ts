@@ -129,11 +129,59 @@ export const MAX_EXPR_LENGTH = 500;
 /** Deepest nesting of parentheses / function calls / unary signs the parser will recurse into. */
 const MAX_NESTING_DEPTH = 100;
 
-// Single-letter names the evaluator binds directly (explicit x/y, parametric
-// t) — used to split a concatenated run like `xy` or `2xt` into implicit
-// multiplication. Deliberately small: it must not swallow `pi`, `e`, `theta`
-// or an unknown identifier like `sinx`/`foo`.
-const SINGLE_LETTER_VARIABLES = new Set(['x', 'y', 't']);
+/**
+ * Names a letter run may be split into for implicit multiplication (`xy`, `xsin(x)`, `xe^x`,
+ * `2xcos(x)`), longest first so `exp`/`sinh` win over `e`/`sin`. Deliberately small: no free
+ * letters, so `theta` or an unknown `foo` stays one identifier.
+ */
+const SPLIT_NAMES = [
+  ...new Set([...KNOWN_FUNCTIONS, ...MULTI_ARG_FUNCTIONS, 'pi', 'e', 'x', 'y', 't']),
+].sort((p, q) => q.length - p.length);
+
+/** `f^-1(x)` reads as the inverse function, as in textbooks and the LaTeX bridge. */
+const INVERSE_OF_POWER_MINUS_ONE: Record<string, string> = {
+  sin: 'asin',
+  cos: 'acos',
+  tan: 'atan',
+  sinh: 'asinh',
+  cosh: 'acosh',
+  tanh: 'atanh',
+};
+
+/** Pasted Unicode operators, rewritten before lexing. */
+const UNICODE_OPERATORS: Record<string, string> = {
+  '−': '-',
+  '×': '*',
+  '·': '*',
+  '⋅': '*',
+  '÷': '/',
+  '²': '^2',
+  '³': '^3',
+  '√': 'sqrt',
+};
+
+/**
+ * `id` as a sequence of SPLIT_NAMES (`xsin` -> x, sin), or null when it is not one. A function may
+ * only come last and only when a call follows (`callFollows`: the next character is `(` or `^`),
+ * so `sinx` and `sect` stay single identifiers.
+ */
+export function splitIdentifier(id: string, callFollows: boolean): string[] | null {
+  const dead = new Set<number>();
+  const from = (i: number): string[] | null => {
+    if (i === id.length) return [];
+    if (dead.has(i)) return null;
+    for (const name of SPLIT_NAMES) {
+      if (!id.startsWith(name, i)) continue;
+      const end = i + name.length;
+      if (isKnownFunction(name) && !(callFollows && end === id.length)) continue;
+      const rest = from(end);
+      if (rest) return [name, ...rest];
+    }
+    dead.add(i);
+    return null;
+  };
+  return from(0);
+}
 
 class Lexer {
   private pos = 0;
@@ -141,6 +189,7 @@ class Lexer {
   private input = '';
 
   tokenize(input: string): Token[] {
+    input = input.replace(/[−×·⋅÷²³√]/g, (c) => UNICODE_OPERATORS[c]);
     this.pos = 0;
     this.tokens = [];
     this.input = input;
@@ -228,21 +277,28 @@ class Lexer {
       if (tokIsValue && nextIsValue) {
         if (tok.type === 'variable' && isKnownFunction(tok.value)) continue;
         if (tok.type === 'rparen' && powerGroupCloses.has(i)) continue;
-        // `sin^2(x)`: the lparen is the powered function's argument; `x^2(x+1)` multiplies.
-        if (
-          tok.type === 'number' &&
-          next.type === 'lparen' &&
-          i > 1 &&
-          this.tokens[i - 1].type === 'operator' &&
-          this.tokens[i - 1].value === '^' &&
-          this.tokens[i - 2].type === 'variable' &&
-          isKnownFunction(this.tokens[i - 2].value)
-        )
-          continue;
+        // `sin^2(x)`, `sin^-1(x)`: the lparen is the powered function's argument; `x^2(x+1)`
+        // multiplies.
+        if (tok.type === 'number' && next.type === 'lparen' && this.isFunctionPower(i)) continue;
         result.push({ type: 'operator', value: '*' });
       }
     }
     this.tokens = result;
+  }
+
+  /** Whether number token `i` is the exponent of `<knownFunction> ^ [+-]`. */
+  private isFunctionPower(i: number): boolean {
+    let j = i - 1;
+    const sign = this.tokens[j];
+    if (sign?.type === 'operator' && (sign.value === '-' || sign.value === '+')) j--;
+    const caret = this.tokens[j];
+    const fn = this.tokens[j - 1];
+    return (
+      caret?.type === 'operator' &&
+      caret.value === '^' &&
+      fn?.type === 'variable' &&
+      isKnownFunction(fn.value)
+    );
   }
 
   /**
@@ -339,16 +395,9 @@ class Lexer {
     if (KNOWN_FUNCTIONS.has(lower)) {
       return [{ type: 'variable', value: lower }];
     }
-    // Split a run of concatenated single-letter variables (e.g. `xy` -> x, y;
-    // `2xy` -> 2, x, y) into individual variable tokens so implicit
-    // multiplication (below) joins them back with `*`. Only when every
-    // character is one of the evaluator's known single-letter variables —
-    // `sinx`, `theta`, `pi`, `e` and the like all fail this (mixed/unknown
-    // letters) and stay intact as a single identifier, unchanged.
-    if (id.length > 1 && [...id].every((c) => SINGLE_LETTER_VARIABLES.has(c))) {
-      return [...id].map((c) => ({ type: 'variable' as const, value: c }));
-    }
-    return [{ type: 'variable', value: id }];
+    // Implicit multiplication (below) joins the pieces back with `*`.
+    const parts = splitIdentifier(id, /^\s*[(^]/.test(input.slice(this.pos))) ?? [id];
+    return parts.map((value) => ({ type: 'variable' as const, value }));
   }
 }
 
@@ -551,6 +600,10 @@ class Parser {
           const arg = this.parseExpression();
           this.expect('rparen');
           this.countNode();
+          const inverse = INVERSE_OF_POWER_MINUS_ONE[name];
+          if (inverse && power.type === 'NumberLiteral' && power.value === -1) {
+            return { type: 'FunctionCall', name: inverse, arg };
+          }
           return { type: 'PoweredFunctionCall', name, arg, power };
         }
 
