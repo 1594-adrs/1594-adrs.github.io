@@ -332,3 +332,67 @@ describe('integrateAdaptive: piecewise if()', () => {
     expect(r.value).toBeCloseTo(want, 7);
   });
 });
+
+describe('integrateAdaptive: huge bounds, narrow peaks, budget, overflow', () => {
+  it.each<[string, (x: number) => number, number, number, number]>([
+    ['1/(1+x^2) on [0, 1E12]', (x) => 1 / (1 + x * x), 0, 1e12, Math.atan(1e12)],
+    ['1/(1+x^2) on [5, 1E15]', (x) => 1 / (1 + x * x), 5, 1e15, Math.atan(1e15) - Math.atan(5)],
+    ['1/x^2 on [1, 1E15]', (x) => 1 / (x * x), 1, 1e15, 1 - 1e-15],
+  ])('a huge finite bound is not a false divergence: %s', (_, f, a, b, want) => {
+    const r = integrateAdaptive(f, a, b);
+    expect(r.status).toBe('ok');
+    expect(relErr(r.value, want)).toBeLessThanOrEqual(1e-8);
+  });
+
+  it.each<[string, (x: number) => number, number, number, number]>([
+    ['1/(1+1E10 x^2) on [-1, 1]', (x) => 1 / (1 + 1e10 * x * x), -1, 1, 2e-5 * Math.atan(1e5)],
+    ['1/(x^2+1E-12) on [-1, 1]', (x) => 1 / (x * x + 1e-12), -1, 1, 2e6 * Math.atan(1e6)],
+    [
+      '1/(1+1E9 x^2) on [-3, 5]',
+      (x) => 1 / (1 + 1e9 * x * x),
+      -3,
+      5,
+      (Math.atan(5 * Math.sqrt(1e9)) + Math.atan(3 * Math.sqrt(1e9))) / Math.sqrt(1e9),
+    ],
+  ])('a bounded narrow peak that stalls a lineage is not divergent: %s', (_, f, a, b, want) => {
+    const r = integrateAdaptive(f, a, b);
+    expect(r.status).toBe('ok');
+    expect(Math.abs(r.value - want) / Math.abs(want)).toBeLessThanOrEqual(1e-8);
+  });
+
+  it.each<[string, (x: number) => number, number, number]>([
+    ['exp(-1E6 x^2) on [-1, 2]', (x) => Math.exp(-1e6 * x * x), -1, 2],
+    ['exp(-((x-3)/0.001)^2) on [-10, 10]', (x) => Math.exp(-(((x - 3) / 0.001) ** 2)), -10, 10],
+  ])('finds a narrow peak the initial mesh jumps over: %s', (_, f, a, b) => {
+    const r = integrateAdaptive(f, a, b);
+    expect(r.status).toBe('ok');
+    expect(Math.abs(r.value - Math.sqrt(Math.PI) / 1000)).toBeLessThan(1e-12);
+  });
+
+  it('keeps every panel once the budget is spent: floor(x) on [0, 1E5]', () => {
+    const r = integrateAdaptive(Math.floor, 0, 1e5);
+    expect(relErr(r.value, 4999950000)).toBeLessThanOrEqual(1e-6);
+  });
+
+  it.each<[string, (x: number) => number, number, number, number]>([
+    ['1/x on [1, 1E10]', (x) => 1 / x, 1, 1e10, Math.log(1e10)],
+    ['x^-1.5 on [1, 1E12]', (x) => x ** -1.5, 1, 1e12, 2 * (1 - 1e-6)],
+  ])('accurate log-scale integrals are ok, not inaccurate: %s', (_, f, a, b, want) => {
+    const r = integrateAdaptive(f, a, b);
+    expect(r.status).toBe('ok');
+    expect(relErr(r.value, want)).toBeLessThanOrEqual(1e-9);
+  });
+
+  it('an overflowing value is never ok', () => {
+    expect(integrateAdaptive((x) => x, 0, 1e300).status).toBe('inaccurate');
+    expect(integrateAdaptive(() => 1, -1e308, 1e308)).toMatchObject({
+      value: Infinity,
+      status: 'inaccurate',
+    });
+  });
+
+  it('a NaN bound is undefined', () => {
+    expect(integrateAdaptive((x) => x, NaN, 1).status).toBe('undefined');
+    expect(integrateAdaptive((x) => x, 0, NaN).status).toBe('undefined');
+  });
+});

@@ -676,3 +676,83 @@ describe('compileExpression parity', () => {
     expect(compileExpression(parse(long))(1, 0)).toBe(160);
   });
 });
+
+describe('exact values and range', () => {
+  const both = (src: string, unit: 'rad' | 'deg' = 'rad'): number[] => [
+    evaluate(parse(src), {}, unit),
+    compileExpression(parse(src), unit)(0, 0),
+  ];
+
+  it.each<[string, number]>([
+    ['gamma(5)', 24],
+    ['gamma(10)', 362880],
+    ['gamma(20)', 121645100408832000],
+    ['gamma(171)', 7.257415615307994e306],
+  ])('%s is exact', (src, want) => {
+    expect(both(src)).toEqual([want, want]);
+  });
+
+  it('gamma stays finite up to its true overflow point (~171.6)', () => {
+    const g150 = evalExpression('gamma(150)', 0);
+    expect(Number.isFinite(g150)).toBe(true);
+    expect(g150 / evalExpression('factorial(149)', 0)).toBeCloseTo(1, 12);
+    expect(Number.isFinite(evalExpression('gamma(171.5)', 0))).toBe(true);
+  });
+
+  it.each<[string, number]>([
+    ['64^(1/3)', 4],
+    ['root(3, 64)', 4],
+    ['(-8)^(2/3)', 4],
+    ['(-64)^(1/3)', -4],
+    ['(-0.001)^(1/3)', -0.1],
+    ['27^(5/3)', 243],
+    ['floor(64^(1/3))', 4],
+    ['logb(10, 1000)', 3],
+    ['logb(5, 125)', 3],
+    ['floor(logb(10, 1000))', 3],
+  ])('%s = %d exactly', (src, want) => {
+    expect(both(src)).toEqual([want, want]);
+  });
+
+  it.each<[string, number]>([
+    ['sin(30)', 0.5],
+    ['sin(-30)', -0.5],
+    ['sin(330)', -0.5],
+    ['cos(60)', 0.5],
+    ['cos(120)', -0.5],
+    ['tan(45)', 1],
+    ['tan(135)', -1],
+    ['asin(0.5)', 30],
+    ['acos(0.5)', 60],
+    ['atan(sqrt(3))', 60],
+  ])('degrees: %s = %d exactly', (src, want) => {
+    expect(both(src, 'deg')).toEqual([want, want]);
+  });
+
+  it('degrees: sin is odd', () => {
+    for (const a of [10, 30, 45, 60, 77.7, 150]) {
+      expect(evalExpression(`sin(${a}) + sin(-${a})`, 0, undefined, 'deg')).toBe(0);
+    }
+  });
+
+  it.each<[number, number, number]>([
+    [56, 23, 3167295784216200],
+    [56, 27, 7384942649010080],
+    [57, 22, 3489348548829780],
+  ])('ncr(%d, %d) is exact inside the safe-integer range', (n, k, want) => {
+    expect(both(`ncr(${n}, ${k})`)).toEqual([want, want]);
+  });
+
+  it('round is symmetric (half away from zero)', () => {
+    expect(both('round(-2.5)')).toEqual([-3, -3]);
+    expect(both('round(2.5)')).toEqual([3, 3]);
+    expect(both('round(-2.4)')).toEqual([-2, -2]);
+  });
+});
+
+describe('one-third powers at zero', () => {
+  it('(-0)^(-1/3) and 0^(-2/3) stay +Infinity', () => {
+    expect(evaluate(parse('x^(-1/3)'), { x: -0 })).toBe(Infinity);
+    expect(evaluate(parse('x^(-2/3)'), { x: 0 })).toBe(Infinity);
+  });
+});
