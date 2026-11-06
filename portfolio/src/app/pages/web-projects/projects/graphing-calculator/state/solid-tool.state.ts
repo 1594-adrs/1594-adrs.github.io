@@ -63,6 +63,7 @@ function curveCompatible(fn: MathExpression, variable: IntegrationVariable): boo
 }
 
 function incompatibilityReason(fn: MathExpression, variable: IntegrationVariable): string {
+  if (!fn.visible) return 'Hidden curves are not used in the solid.';
   if (fn.mode === 'explicit-y' && variable === 'x') return 'x = g(y) rows need variable y.';
   if (fn.mode === 'explicit' && variable === 'y') return 'y = f(x) rows need variable x.';
   if (variable === 'y') return 'Parametric, polar and implicit curves only support variable x.';
@@ -131,34 +132,51 @@ export class SolidToolState implements OnDestroy {
   curveOptions = computed<SolidCurveOption[]>(() => {
     const variable = this.variable();
     const selected = this.curveIndices();
+    const full = selected.length >= MAX_CURVES;
     // Slider rows (`a = 2`) are not curves: never offered.
     return this.functionsSignal().flatMap((fn, index) => {
       if (fn.mode === 'slider') return [];
-      const compatible = fn.visible && curveCompatible(fn, variable);
+      const isSelected = selected.includes(index);
+      const usable = fn.visible && curveCompatible(fn, variable);
+      // A selected row stays enabled so it can always be unticked, even once it became unusable.
       return {
         index,
         fn,
-        selected: selected.includes(index),
-        compatible,
-        reason: compatible ? '' : incompatibilityReason(fn, variable),
+        selected: isSelected,
+        compatible: isSelected || (usable && !full),
+        reason: !usable
+          ? incompatibilityReason(fn, variable)
+          : !isSelected && full
+            ? `At most ${MAX_CURVES} curves.`
+            : '',
       };
     });
   });
 
+  // Same rows (by identity) -> same array, so editing an unrelated row does not recompute the solid.
+  private selectedRows = computed(
+    () => {
+      const fns = this.functionsSignal();
+      const variable = this.variable();
+      return this.curveIndices().flatMap((idx) => {
+        const fn = fns[idx];
+        return fn && fn.visible && curveCompatible(fn, variable) ? [{ fn, idx }] : [];
+      });
+    },
+    {
+      equal: (p, q) =>
+        p.length === q.length && p.every((r, i) => r.fn === q[i].fn && r.idx === q[i].idx),
+    },
+  );
+
   private selectedCurves = computed<SolidCurve[]>(() => {
-    const fns = this.functionsSignal();
-    const variable = this.variable();
     const au = this.angleUnitSignal();
     const curves: SolidCurve[] = [];
-    let n = 0;
-    for (const idx of this.curveIndices()) {
-      const fn = fns[idx];
-      if (!fn || !fn.visible || !curveCompatible(fn, variable)) continue;
+    for (const { fn, idx } of this.selectedRows()) {
       const built = buildCurve(fn, idx, au);
       if (!built) continue;
       curves.push(built);
-      n++;
-      if (n >= MAX_CURVES) break;
+      if (curves.length >= MAX_CURVES) break;
     }
     return curves;
   });

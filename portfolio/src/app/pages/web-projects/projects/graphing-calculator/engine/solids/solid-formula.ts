@@ -71,9 +71,12 @@ function variableNode(spec: SolidSpec): ExpressionNode {
   return { type: 'Variable', name: spec.variable };
 }
 
-function buildDiskWasherTerm(spec: SolidSpec, piece: SolidPiece): SolidIntegralTerm {
+/** The washer's R curve and r curve for a piece, read at its midpoint; nearIndex null means r = 0. */
+function diskChoice(
+  spec: SolidSpec,
+  piece: SolidPiece,
+): { farIndex: number | null; nearIndex: number | null } {
   const k = spec.axis?.value ?? 0;
-  const kNode = numberNode(k);
   const mid = 0.5 * (piece.a + piece.b);
 
   const upperVal = piece.upperIndex === null ? k : safeEval(spec.curves[piece.upperIndex].fn, mid);
@@ -83,19 +86,25 @@ function buildDiskWasherTerm(spec: SolidSpec, piece: SolidPiece): SolidIntegralT
   const farIsUpper =
     Number.isFinite(upperDist) && Number.isFinite(lowerDist) ? upperDist >= lowerDist : true;
 
-  const farIndex = farIsUpper ? piece.upperIndex : piece.lowerIndex;
-  const nearIndex = farIsUpper ? piece.lowerIndex : piece.upperIndex;
-
-  const farTerm = squared(sub(curveNode(spec, farIndex, k), kNode));
   // The baseline (null) is exactly the axis value k, so (baseline − k) is
   // structurally zero, not merely numerically close - omit the r² term
   // entirely rather than relying on sub()'s literal-zero detection.
   // An axis inside [L, U] also has r = 0 (the union, see sliceArea).
   const axisInside = Math.min(upperVal, lowerVal) <= k && k <= Math.max(upperVal, lowerVal);
+  return {
+    farIndex: farIsUpper ? piece.upperIndex : piece.lowerIndex,
+    nearIndex: axisInside ? null : farIsUpper ? piece.lowerIndex : piece.upperIndex,
+  };
+}
+
+function buildDiskWasherTerm(spec: SolidSpec, piece: SolidPiece): SolidIntegralTerm {
+  const k = spec.axis?.value ?? 0;
+  const kNode = numberNode(k);
+  const { farIndex, nearIndex } = diskChoice(spec, piece);
+
+  const farTerm = squared(sub(curveNode(spec, farIndex, k), kNode));
   const integrand =
-    nearIndex === null || axisInside
-      ? farTerm
-      : sub(farTerm, squared(sub(curveNode(spec, nearIndex, k), kNode)));
+    nearIndex === null ? farTerm : sub(farTerm, squared(sub(curveNode(spec, nearIndex, k), kNode)));
 
   return {
     coefficient: piNode(),
@@ -176,4 +185,44 @@ export function buildTerms(spec: SolidSpec, pieces: SolidPiece[]): SolidIntegral
         return buildCrossSectionTerm(spec, piece);
     }
   });
+}
+
+function termValue(spec: SolidSpec, piece: SolidPiece, t: number): number {
+  const k = spec.axis?.value ?? 0;
+  if (spec.method === 'disk-washer') {
+    const { farIndex, nearIndex } = diskChoice(spec, piece);
+    const R = farIndex === null ? 0 : safeEval(spec.curves[farIndex].fn, t) - k;
+    const r = nearIndex === null ? 0 : safeEval(spec.curves[nearIndex].fn, t) - k;
+    return Math.PI * (R * R - r * r);
+  }
+  const at = (i: number | null) => (i === null ? 0 : safeEval(spec.curves[i].fn, t));
+  const mid = 0.5 * (piece.a + piece.b);
+  return 2 * Math.PI * (mid >= k ? t - k : k - t) * (at(piece.upperIndex) - at(piece.lowerIndex));
+}
+
+/**
+ * False when some term's integrand differs from the slice area A(t) inside its piece: a piece's
+ * fixed choices (upper/lower, axis inside, far curve, sign of t − k) went stale on a missed
+ * crossing. Cross-section terms are (U − L)² and cannot go stale with 1-2 curves.
+ */
+export function termsMatchSliceArea(
+  spec: SolidSpec,
+  pieces: SolidPiece[],
+  area: (t: number) => number,
+): boolean {
+  if (spec.method === 'cross-section') return true;
+  for (const piece of pieces) {
+    const samples: Array<[number, number]> = [];
+    let scale = 0;
+    for (let i = 1; i <= 16; i++) {
+      const t = piece.a + ((piece.b - piece.a) * i) / 17;
+      const exact = area(t);
+      const shown = termValue(spec, piece, t);
+      if (!Number.isFinite(exact) || !Number.isFinite(shown)) continue;
+      samples.push([exact, shown]);
+      scale = Math.max(scale, Math.abs(exact));
+    }
+    if (samples.some(([exact, shown]) => Math.abs(exact - shown) > 1e-9 * scale)) return false;
+  }
+  return true;
 }

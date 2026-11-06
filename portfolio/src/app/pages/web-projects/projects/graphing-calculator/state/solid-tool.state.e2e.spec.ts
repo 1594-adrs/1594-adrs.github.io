@@ -300,7 +300,7 @@ describe('SolidToolState E2E', () => {
     expect(issues.some((i) => i.code === 'undefined-domain')).toBe(true);
   });
 
-  it('15d: shell y=x^2 [0,1] k=0.5 -> overlap counted once, warning only: 17pi/96', () => {
+  it('15d: shell y=x^2 [0,1] k=0.5 -> overlap counted once, info only: 17pi/96', () => {
     state.connect(signal<MathExpression[]>([explicitFn('x^2')]));
     state.toggleCurve(0);
     state.setMethod('shell');
@@ -308,9 +308,7 @@ describe('SolidToolState E2E', () => {
     state.setB('1');
     state.setAxisValue('0.5');
     const issues = state.issues();
-    expect(issues.some((i) => i.code === 'axis-inside-region' && i.severity === 'warning')).toBe(
-      true,
-    );
+    expect(issues.some((i) => i.code === 'axis-inside-region' && i.severity === 'info')).toBe(true);
     expect(state.result()?.volume).toBeCloseTo((17 * Math.PI) / 96, 9);
   });
 

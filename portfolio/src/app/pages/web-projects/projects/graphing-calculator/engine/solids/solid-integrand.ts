@@ -41,15 +41,27 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
   const { a, b, curves } = spec;
   const span = Math.max(1e-9, b - a);
   const points: number[] = [];
+  const addCrossings = (f: (t: number) => number, g: (t: number) => number): void => {
+    for (const p of findIntersections([f, g], a, b)) {
+      if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
+    }
+  };
 
-  if (curves.length >= 2) {
-    // Pair by pair: one joint call merges crossings of different pairs closer than 2h, which loses
-    // a breakpoint and makes the formula terms drift from the computed volume.
+  // Pair by pair: one joint call merges crossings of different pairs closer than 2h, which loses
+  // a breakpoint and makes the formula terms drift from the computed volume.
+  for (let i = 0; i < curves.length; i++) {
+    for (let j = i + 1; j < curves.length; j++) addCrossings(curves[i].fn, curves[j].fn);
+  }
+
+  if (spec.method === 'disk-washer' && spec.axis && curves.length >= 2) {
+    // A washer term fixes per piece whether the axis lies inside [L, U] (r = 0) and which curve
+    // is farther from it (R): split where a curve crosses the axis or two curves are equally far.
+    const k = spec.axis.value;
     for (let i = 0; i < curves.length; i++) {
+      addCrossings(curves[i].fn, () => k);
       for (let j = i + 1; j < curves.length; j++) {
-        for (const p of findIntersections([curves[i].fn, curves[j].fn], a, b)) {
-          if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
-        }
+        const fj = curves[j].fn;
+        addCrossings(curves[i].fn, (t) => 2 * k - fj(t));
       }
     }
   }
@@ -58,11 +70,7 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
     // A single curve is ordered against the baseline y = 0: split where it crosses it so the
     // (U - L) of every piece keeps one sign (y = x^2 - 1 is negative on (-1, 1) and positive
     // outside), keeping the displayed formula terms equal to the computed integrand.
-    if (curves.length === 1) {
-      for (const p of findIntersections([curves[0].fn, () => 0], a, b)) {
-        if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
-      }
-    }
+    if (curves.length === 1) addCrossings(curves[0].fn, () => 0);
     if (spec.axis) {
       const k = spec.axis.value;
       if (k > a + span * EPS && k < b - span * EPS) points.push(k);

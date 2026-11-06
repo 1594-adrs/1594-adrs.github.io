@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { Viewport } from './viewport';
-import { drawSolidRegion, washerRadii, washerRadiusLayout } from './solid-region-renderer';
+import {
+  boundaryColor,
+  drawSolidRegion,
+  washerRadii,
+  washerRadiusLayout,
+} from './solid-region-renderer';
+import { DARK_PALETTE, LIGHT_PALETTE, setCanvasPalette } from './palette';
 import type { SolidSpec, SolidPiece, AxisLine } from '../engine/solids/solid.types';
 
 // Helper functions extracted from solid-region-renderer.ts
 function baselineFor(spec: SolidSpec): number {
   return spec.method === 'disk-washer' ? (spec.axis?.value ?? 0) : 0;
-}
-
-function boundaryColor(spec: SolidSpec, piece: SolidPiece): string {
-  const idx = piece.upperIndex ?? piece.lowerIndex;
-  return idx === null ? '#00ff88' : spec.curves[idx].color;
 }
 
 function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
@@ -155,7 +156,7 @@ describe('boundaryColor', () => {
     expect(boundaryColor(spec, piece)).toBe('#00ff00');
   });
 
-  it('should return default color when both indices are null', () => {
+  it('falls back to the first curve colour when both indices are null', () => {
     const spec: SolidSpec = {
       method: 'disk-washer',
       variable: 'x',
@@ -164,7 +165,25 @@ describe('boundaryColor', () => {
       b: 1,
     };
     const piece: SolidPiece = { a: 0, b: 1, upperIndex: null, lowerIndex: null };
-    expect(boundaryColor(spec, piece)).toBe('#00ff88');
+    expect(boundaryColor(spec, piece)).toBe('#ff0000');
+  });
+
+  it('darkens the curve colour for the light print theme', () => {
+    const spec: SolidSpec = {
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [{ fn: (x) => x, ast: null, label: 'f₁', color: '#00ff88' }],
+      a: 0,
+      b: 1,
+    };
+    const piece: SolidPiece = { a: 0, b: 1, upperIndex: 0, lowerIndex: null };
+    setCanvasPalette(LIGHT_PALETTE);
+    try {
+      expect(boundaryColor(spec, piece)).toBe(LIGHT_PALETTE.curve('#00ff88'));
+      expect(boundaryColor(spec, piece)).not.toBe('#00ff88');
+    } finally {
+      setCanvasPalette(DARK_PALETTE);
+    }
   });
 
   it('should prefer upperIndex over lowerIndex', () => {

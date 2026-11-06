@@ -82,8 +82,9 @@ export type SolidIssueCode =
   | 'divergent' // integral diverges / pole in [a, b]
   | 'inaccurate' // warning: quadrature ran out of budget; the volume is approximate
   | 'curves-cross' // info: region split at crossings
-  | 'axis-inside-region' // warning: axis cuts the region, solid overlaps itself; error for shells whose sides overlap
-  | 'interior-curve'; // info: a selected curve never bounds the region (always dominated)
+  | 'axis-inside-region' // info: axis cuts the region, overlap counted once; error for shells whose sides partly overlap
+  | 'interior-curve' // info: a selected curve never bounds the region (always dominated)
+  | 'single-curve-region'; // info: one disk-washer curve is bounded by the axis y = k, not y = 0
 
 export interface SolidIssue {
   code: SolidIssueCode;
