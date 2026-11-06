@@ -2,6 +2,7 @@ import { Viewport } from './viewport';
 import { tryEval, findAxisCrossings } from './utils';
 import { drawLabelBlock } from './calculus-renderer';
 import { canvasPalette } from './palette';
+import { drawImplicitCurve } from './implicit-renderer';
 import { detectAsymptotes } from '../engine/asymptote-detector';
 import type { Asymptote } from '../engine/asymptote-detector';
 import type { ExpressionNode } from '../engine/parser';
@@ -543,6 +544,9 @@ export function drawPolar(
   traceCurve(ctx, point, thetaMin, thetaMax, steps, width, height, true);
 }
 
+/** Boundary of a strict inequality: the points on it are not part of the region. */
+const STRICT_DASH = [8, 6];
+
 export function drawInequality(
   ctx: CanvasRenderingContext2D,
   viewport: Viewport,
@@ -554,7 +558,10 @@ export function drawInequality(
   ast?: ExpressionNode,
   variant?: string,
 ): void {
+  ctx.save();
+  if (comparison === '<' || comparison === '>') ctx.setLineDash(STRICT_DASH);
   drawFunction(ctx, viewport, fn, color, width, height, ast, variant);
+  ctx.restore();
 
   const maxY = viewport.yMax + (viewport.yMax - viewport.yMin) * 0.1;
   const minY = viewport.yMin - (viewport.yMax - viewport.yMin) * 0.1;
@@ -682,6 +689,8 @@ export function drawImplicitInequality(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(entry.canvas, 0, 0, width, height);
+  if (comparison === '<' || comparison === '>') ctx.setLineDash(STRICT_DASH);
+  drawImplicitCurve(ctx, viewport, fn, color, width, height, coarse);
   ctx.restore();
 }
 

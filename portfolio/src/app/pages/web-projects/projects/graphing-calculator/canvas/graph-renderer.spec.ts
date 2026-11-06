@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Viewport } from './viewport';
 import {
   drawIntegralArea,
   drawAreaBetween,
   drawInequality,
+  drawImplicitInequality,
   drawFunction,
   drawExplicitY,
   drawPolarSector,
@@ -95,6 +96,9 @@ function createMockContext(): CanvasRenderingContext2D & MockContext {
     },
     rect: function () {},
     clip: function () {},
+    drawImage: function (...args: unknown[]) {
+      calls.push({ method: 'drawImage', args });
+    },
     measureText: function (text: string) {
       return { width: text.length * 6.6 };
     },
@@ -311,6 +315,69 @@ describe('drawInequality', () => {
       expect(y).toBeCloseTo(40, 9);
       expect(y + h).toBe(100);
     }
+  });
+});
+
+describe('drawInequality boundary dash', () => {
+  it.each([
+    ['<', true],
+    ['>', true],
+    ['<=', false],
+    ['>=', false],
+  ] as const)('dashes y %s f(x) only when strict', (op, dashed) => {
+    const ctx = createMockContext();
+    drawInequality(ctx, new Viewport(-10, 10, -5, 5), (x) => x, op, '#ff0000', 200, 100);
+    const dashes = ctx.calls
+      .filter((c) => c.method === 'setLineDash')
+      .map((c) => (c.args[0] as number[]).length);
+    expect(dashes.some((n) => n > 0)).toBe(dashed);
+  });
+});
+
+describe('drawImplicitInequality boundary', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // x^2 + y^2 op 4 on a 200x200 canvas over [-5, 5]^2: the circle has screen radius 40 around (100, 100).
+  const draw = (op: '>' | '<' | '>=' | '<=') => {
+    const offscreen = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => {},
+      }),
+    };
+    vi.stubGlobal('document', { createElement: () => offscreen });
+    vi.stubGlobal('Path2D', undefined);
+    const ctx = createMockContext();
+    const fn = (x: number, y: number) => x * x + y * y - 4;
+    drawImplicitInequality(ctx, new Viewport(-5, 5, -5, 5), fn, op, '#ff0000', 200, 200);
+    return ctx.calls;
+  };
+
+  it.each(['<', '>', '<=', '>='] as const)(
+    'strokes the zero contour over the fill for %s',
+    (op) => {
+      const calls = draw(op);
+      const fill = calls.findIndex((c) => c.method === 'drawImage');
+      const points = calls.filter((c) => c.method === 'lineTo').map((c) => c.args as number[]);
+      expect(fill).toBeGreaterThanOrEqual(0);
+      expect(calls.findIndex((c) => c.method === 'stroke')).toBeGreaterThan(fill);
+      expect(points.length).toBeGreaterThan(20);
+      for (const [x, y] of points) expect(Math.hypot(x - 100, y - 100)).toBeCloseTo(40, 0);
+    },
+  );
+
+  it.each([
+    ['<', true],
+    ['>', true],
+    ['<=', false],
+    ['>=', false],
+  ] as const)('dashes the boundary only for strict %s', (op, dashed) => {
+    const dashes = draw(op)
+      .filter((c) => c.method === 'setLineDash')
+      .map((c) => (c.args[0] as number[]).length);
+    expect(dashes.some((n) => n > 0)).toBe(dashed);
   });
 });
 
