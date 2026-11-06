@@ -205,7 +205,7 @@
 
     <div class="panel-scroll">
       <div class="functions-list">
-        @for (fn of functions(); track $index) {
+        @for (fn of functions(); track fn.id ?? $index) {
           <div
             class="function-row"
             [class.selected]="focusedInputIndex() === $index"
@@ -242,8 +242,8 @@
                 [inputId]="'fn-input-' + $index"
                 [value]="fn.raw"
                 [label]="'Function ' + ($index + 1) + ' expression'"
-                [invalid]="!!fn.error"
-                [describedBy]="fn.error ? 'fn-error-' + $index : null"
+                [invalid]="showError(fn, $index)"
+                [describedBy]="showError(fn, $index) ? 'fn-error-' + $index : null"
                 [placeholder]="
                   fn.mode === 'implicit'
                     ? 'x^2+y^2=1'
@@ -357,7 +357,7 @@
               (boundsChange)="paramSliders.setSliderBounds($index, $event)"
             />
           }
-          @if (fn.error) {
+          @if (showError(fn, $index)) {
             <p [id]="'fn-error-' + $index" role="alert" aria-live="polite" class="fn-error">
               {{ fn.error }}
             </p>
@@ -429,9 +429,9 @@
                 <app-math-input
                   kind="limit"
                   class="range-math"
-                  [value]="fn.tMax || '2*pi'"
+                  [value]="fn.tMax || turnText()"
                   label="t max"
-                  placeholder="2*pi"
+                  [placeholder]="turnText()"
                   (valueChange)="updateParamRange($index, 'tMax', $event)"
                 />
               </label>
@@ -455,9 +455,9 @@
                 <app-math-input
                   kind="limit"
                   class="range-math"
-                  [value]="fn.thetaMax || '2*pi'"
+                  [value]="fn.thetaMax || turnText()"
                   label="Theta max"
-                  placeholder="2*pi"
+                  [placeholder]="turnText()"
                   (valueChange)="updateParamRange($index, 'thetaMax', $event)"
                 />
               </label>
@@ -465,6 +465,16 @@
           }
         }
       </div>
+
+      @if (allRowsEmpty()) {
+        <div class="add-sliders" role="group" aria-label="Examples">
+          @for (ex of EXAMPLES; track ex) {
+            <button type="button" class="add-slider-btn" (click)="tryExample(ex)">
+              try: {{ ex }}
+            </button>
+          }
+        </div>
+      }
 
       <p class="sr-only" role="status" aria-live="polite">{{ moveAnnouncement() }}</p>
 
@@ -564,6 +574,26 @@
 
       @if (activeIntegral()) {
         <div class="range-section">
+          <div class="bounded-fn-selects" role="radiogroup" aria-label="Curve to integrate">
+            @for (fn of functions(); track fn.id ?? $index) {
+              @if (fn.mode !== 'slider') {
+                <label class="range-field multi-fn-toggle">
+                  <input
+                    type="radio"
+                    name="integral-curve"
+                    [checked]="activeIntegral()!.fnIndex === $index"
+                    [attr.aria-label]="'Integrate f' + ($index + 1)"
+                    (change)="setIntegralCurve($index)"
+                  />
+                  <span class="color-swatch" [style.background]="fn.color"></span>
+                  f{{ $index + 1 }}
+                </label>
+              }
+            }
+          </div>
+          @if (integralNote(); as note) {
+            <p class="tool-note" role="status">{{ note }}</p>
+          }
           <span class="range-label">Integral range</span>
           <div class="range-inputs">
             <label class="range-field">
@@ -821,8 +851,19 @@
           Math keyboard
         </button>
         <button class="t-btn" (click)="share()">Share</button>
+        <button class="t-btn" [disabled]="!history.canUndo()" (click)="undo()">Undo</button>
+        <button class="t-btn" [disabled]="!history.canRedo()" (click)="redo()">Redo</button>
       </div>
       <p class="share-notice" role="status" aria-live="polite">{{ shareNotice() }}</p>
+      @if (shareFallbackUrl(); as url) {
+        <input
+          type="text"
+          readonly
+          [value]="url"
+          aria-label="Share link"
+          (focus)="$any($event.target).select()"
+        />
+      }
     </div>
   </aside>
 </div>
