@@ -8,13 +8,15 @@ const GESTURE_CELL_PX = 4;
 const IDLE_CELL_PX = 2;
 const MIN_STEPS = 40;
 const MAX_STEPS = 400;
+/** Idle cells wider than IDLE_CELL_PX are split this many times at most, only where the contour crosses. */
+const MAX_REFINE = 4;
 
 /** NaN where the curve does not exist (outside a `{cond}` domain, sqrt of a negative, …). */
 export function evalImplicit(fn: (x: number, y: number) => number, x: number, y: number): number {
   try {
     const v = fn(x, y);
     if (Number.isNaN(v)) return NaN;
-    if (!isFinite(v)) return CLAMP;
+    if (!isFinite(v)) return v > 0 ? CLAMP : -CLAMP;
     if (v > CLAMP) return CLAMP;
     if (v < -CLAMP) return -CLAMP;
     return v;
@@ -23,17 +25,77 @@ export function evalImplicit(fn: (x: number, y: number) => number, x: number, y:
   }
 }
 
-function lerp(
-  v1: number,
-  v2: number,
+const T = 0;
+const R = 1;
+const B = 2;
+const L = 3;
+/** Crossed edges per marching-squares case, two per segment (corners tl=8, tr=4, br=2, bl=1). */
+const CASE_EDGES: readonly (readonly number[])[] = [
+  [],
+  [L, B],
+  [B, R],
+  [L, R],
+  [T, R],
+  [L, T, B, R],
+  [T, B],
+  [T, L],
+  [T, L],
+  [T, B],
+  [T, R, L, B],
+  [T, R],
+  [L, R],
+  [B, R],
+  [L, B],
+  [],
+];
+
+function pushCrossing(
+  out: number[],
+  edge: number,
+  tl: number,
+  tr: number,
+  br: number,
+  bl: number,
+  x0: number,
+  y0: number,
   x1: number,
   y1: number,
-  x2: number,
-  y2: number,
-  level: number,
-): [number, number] {
-  const t = (level - v1) / (v2 - v1);
-  return [x1 + t * (x2 - x1), y1 + t * (y2 - y1)];
+): void {
+  switch (edge) {
+    case T:
+      out.push(x0 + (tl / (tl - tr)) * (x1 - x0), y0);
+      break;
+    case R:
+      out.push(x1, y0 + (tr / (tr - br)) * (y1 - y0));
+      break;
+    case B:
+      out.push(x0 + (bl / (bl - br)) * (x1 - x0), y1);
+      break;
+    default:
+      out.push(x0, y0 + (tl / (tl - bl)) * (y1 - y0));
+  }
+}
+
+function emitCell(
+  out: number[],
+  tl: number,
+  tr: number,
+  br: number,
+  bl: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): void {
+  let c = (tl >= 0 ? 8 : 0) | (tr >= 0 ? 4 : 0) | (br >= 0 ? 2 : 0) | (bl >= 0 ? 1 : 0);
+  // Saddle: the sign of the bilinear interpolant at its saddle point picks the connected diagonal.
+  if ((c === 5 || c === 10) && (tl * br - tr * bl) / (tl + br - tr - bl) < 0) c = 15 - c;
+  for (const e of CASE_EDGES[c]) pushCrossing(out, e, tl, tr, br, bl, x0, y0, x1, y1);
+}
+
+/** A sign change whose magnitudes grow towards it from both sides is a pole, not a zero. */
+function isPole(outerA: number, a: number, b: number, outerB: number): boolean {
+  return a >= 0 !== b >= 0 && Math.abs(a) > Math.abs(outerA) && Math.abs(b) > Math.abs(outerB);
 }
 
 interface ContourCacheEntry {
@@ -58,6 +120,7 @@ function computeContourSegments(
   stepsY: number,
   width: number,
   height: number,
+  sub: number,
 ): Float64Array {
   const cols = stepsX + 1;
   const rows = stepsY + 1;
@@ -73,10 +136,11 @@ function computeContourSegments(
     }
   }
 
-  // Growable buffer of world-space segment endpoints; converted to screen space
-  // (and trimmed to a right-sized Float64Array) once the sweep is done.
+  const at = (row: number, col: number): number =>
+    row < 0 || row >= rows || col < 0 || col >= cols ? NaN : val[row * cols + col];
+  const subVal = new Float64Array((sub + 1) * (sub + 1));
+  // World-space segment endpoints, converted to screen space once the sweep is done.
   const world: number[] = [];
-  const level = 0;
 
   for (let row = 0; row < stepsY; row++) {
     const base = row * cols;
@@ -87,57 +151,44 @@ function computeContourSegments(
       const br = val[baseNext + col + 1];
       const bl = val[baseNext + col];
       if (Number.isNaN(tl + tr + br + bl)) continue;
-
-      const caseIndex =
-        (tl >= level ? 8 : 0) |
-        (tr >= level ? 4 : 0) |
-        (br >= level ? 2 : 0) |
-        (bl >= level ? 1 : 0);
-
-      if (caseIndex === 0 || caseIndex === 15) continue;
+      const pos = (tl >= 0 ? 1 : 0) + (tr >= 0 ? 1 : 0) + (br >= 0 ? 1 : 0) + (bl >= 0 ? 1 : 0);
+      if (pos === 0 || pos === 4) continue;
+      if (
+        isPole(at(row, col - 1), tl, tr, at(row, col + 2)) ||
+        isPole(at(row + 1, col - 1), bl, br, at(row + 1, col + 2)) ||
+        isPole(at(row - 1, col), tl, bl, at(row + 2, col)) ||
+        isPole(at(row - 1, col + 1), tr, br, at(row + 2, col + 1))
+      ) {
+        continue;
+      }
 
       const wx0 = viewport.xMin + col * dx;
       const wy0 = viewport.yMax - row * dy;
-      const wx1 = wx0 + dx;
-      const wy1 = wy0 - dy;
-
-      const pushSeg = (a: [number, number], b: [number, number]) => {
-        world.push(a[0], a[1], b[0], b[1]);
-      };
-
-      switch (caseIndex) {
-        case 1:
-        case 14:
-          pushSeg(lerp(tl, bl, wx0, wy0, wx0, wy1, level), lerp(bl, br, wx0, wy1, wx1, wy1, level));
-          break;
-        case 2:
-        case 13:
-          pushSeg(lerp(bl, br, wx0, wy1, wx1, wy1, level), lerp(br, tr, wx1, wy1, wx1, wy0, level));
-          break;
-        case 3:
-        case 12:
-          pushSeg(lerp(tl, bl, wx0, wy0, wx0, wy1, level), lerp(tr, br, wx1, wy0, wx1, wy1, level));
-          break;
-        case 4:
-        case 11:
-          pushSeg(lerp(tr, tl, wx1, wy0, wx0, wy0, level), lerp(br, tr, wx1, wy1, wx1, wy0, level));
-          break;
-        case 5:
-          pushSeg(lerp(tl, bl, wx0, wy0, wx0, wy1, level), lerp(tr, tl, wx1, wy0, wx0, wy0, level));
-          pushSeg(lerp(bl, br, wx0, wy1, wx1, wy1, level), lerp(br, tr, wx1, wy1, wx1, wy0, level));
-          break;
-        case 6:
-        case 9:
-          pushSeg(lerp(tr, tl, wx1, wy0, wx0, wy0, level), lerp(br, bl, wx1, wy1, wx0, wy1, level));
-          break;
-        case 7:
-        case 8:
-          pushSeg(lerp(tr, tl, wx1, wy0, wx0, wy0, level), lerp(tl, bl, wx0, wy0, wx0, wy1, level));
-          break;
-        case 10:
-          pushSeg(lerp(tr, tl, wx1, wy0, wx0, wy0, level), lerp(br, tr, wx1, wy1, wx1, wy0, level));
-          pushSeg(lerp(tl, bl, wx0, wy0, wx0, wy1, level), lerp(bl, br, wx0, wy1, wx1, wy1, level));
-          break;
+      if (sub === 1) {
+        emitCell(world, tl, tr, br, bl, wx0, wy0, wx0 + dx, wy0 - dy);
+        continue;
+      }
+      // Sub-grid points are written as (col + i/sub) so cells sharing an edge sample it identically.
+      for (let j = 0; j <= sub; j++) {
+        const wy = viewport.yMax - (row + j / sub) * dy;
+        for (let i = 0; i <= sub; i++) {
+          subVal[j * (sub + 1) + i] = evalImplicit(fn, viewport.xMin + (col + i / sub) * dx, wy);
+        }
+      }
+      for (let j = 0; j < sub; j++) {
+        const sy0 = viewport.yMax - (row + j / sub) * dy;
+        const sy1 = viewport.yMax - (row + (j + 1) / sub) * dy;
+        for (let i = 0; i < sub; i++) {
+          const k = j * (sub + 1) + i;
+          const stl = subVal[k];
+          const str = subVal[k + 1];
+          const sbr = subVal[k + sub + 2];
+          const sbl = subVal[k + sub + 1];
+          if (Number.isNaN(stl + str + sbr + sbl)) continue;
+          const sx0 = viewport.xMin + (col + i / sub) * dx;
+          const sx1 = viewport.xMin + (col + (i + 1) / sub) * dx;
+          emitCell(world, stl, str, sbr, sbl, sx0, sy0, sx1, sy1);
+        }
       }
     }
   }
@@ -176,12 +227,16 @@ export function drawImplicitCurve(
   const stepsX = Math.max(MIN_STEPS, Math.min(MAX_STEPS, Math.round(width / cellPx)));
   const stepsY = Math.max(MIN_STEPS, Math.min(MAX_STEPS, Math.round(height / cellPx)));
 
+  const sub = coarse
+    ? 1
+    : Math.min(MAX_REFINE, Math.ceil(Math.max(width / stepsX, height / stepsY) / IDLE_CELL_PX));
+
   // Exact bounds: a rounded key would reuse stale segments after a sub-rounding pan at deep zoom.
-  const key = `${viewport.xMin}:${viewport.xMax}:${viewport.yMin}:${viewport.yMax}:${width}:${height}:${stepsX}:${stepsY}`;
+  const key = `${viewport.xMin}:${viewport.xMax}:${viewport.yMin}:${viewport.yMax}:${width}:${height}:${stepsX}:${stepsY}:${sub}`;
 
   let entry = contourCache.get(fn);
   if (!entry || entry.key !== key) {
-    const segments = computeContourSegments(viewport, fn, stepsX, stepsY, width, height);
+    const segments = computeContourSegments(viewport, fn, stepsX, stepsY, width, height, sub);
     entry = { key, segments, segmentCount: segments.length / 4 };
     contourCache.set(fn, entry);
   }

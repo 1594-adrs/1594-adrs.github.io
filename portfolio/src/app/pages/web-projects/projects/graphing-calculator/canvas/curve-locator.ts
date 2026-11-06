@@ -63,52 +63,62 @@ export function findNearestCurvePoint(
       }
       continue;
     }
-    for (let d = -SEARCH_RADIUS_PX; d <= SEARCH_RADIUS_PX; d += SEARCH_STEP_PX) {
-      let worldX: number;
-      let worldY: number;
-
-      if (curve.mode === 'explicit-y') {
-        const probeScreenY = screenY + d;
-        if (probeScreenY < 0 || probeScreenY > height) continue;
-        const [, wy] = viewport.screenToWorld(screenX, probeScreenY, width, height);
-        let x: number;
-        try {
-          x = curve.fn(wy);
-        } catch {
-          continue;
-        }
-        if (!isFinite(x)) continue;
-        worldX = x;
-        worldY = wy;
-      } else {
-        const probeScreenX = screenX + d;
-        if (probeScreenX < 0 || probeScreenX > width) continue;
-        const [wx] = viewport.screenToWorld(probeScreenX, screenY, width, height);
-        let y: number;
-        try {
-          y = curve.fn(wx);
-        } catch {
-          continue;
-        }
-        if (!isFinite(y)) continue;
-        worldX = wx;
-        worldY = y;
+    const isY = curve.mode === 'explicit-y';
+    const at = (param: number): TracePoint | null => {
+      let v: number;
+      try {
+        v = curve.fn(param);
+      } catch {
+        return null;
       }
-
+      if (!isFinite(v)) return null;
+      const worldX = isY ? v : param;
+      const worldY = isY ? param : v;
       const [sx, sy] = viewport.worldToScreen(worldX, worldY, width, height);
-      const distancePx = Math.hypot(sx - screenX, sy - screenY);
-      if (distancePx <= maxDistancePx && (!best || distancePx < best.distancePx)) {
-        best = {
-          curveIndex: curve.index,
-          color: curve.color,
-          worldX,
-          worldY,
-          screenX: sx,
-          screenY: sy,
-          distancePx,
-          param: curve.mode === 'explicit-y' ? worldY : worldX,
-        };
+      return {
+        curveIndex: curve.index,
+        color: curve.color,
+        worldX,
+        worldY,
+        screenX: sx,
+        screenY: sy,
+        distancePx: Math.hypot(sx - screenX, sy - screenY),
+        param,
+      };
+    };
+    const consider = (p: TracePoint | null) => {
+      if (p && p.distancePx <= maxDistancePx && (!best || p.distancePx < best.distancePx)) best = p;
+    };
+    let prev: TracePoint | null = null;
+    for (let d = -SEARCH_RADIUS_PX; d <= SEARCH_RADIUS_PX; d += SEARCH_STEP_PX) {
+      const probe = isY ? screenY + d : screenX + d;
+      if (probe < 0 || probe > (isY ? height : width)) {
+        prev = null;
+        continue;
       }
+      const [wx, wy] = isY
+        ? viewport.screenToWorld(screenX, probe, width, height)
+        : viewport.screenToWorld(probe, screenY, width, height);
+      const cur = at(isY ? wy : wx);
+      consider(cur);
+      // On a steep stretch consecutive samples are far apart on screen: project onto the chord
+      // and re-evaluate there, so a jump across a pole is rejected by the real distance.
+      if (cur && prev) {
+        const ex = cur.screenX - prev.screenX;
+        const ey = cur.screenY - prev.screenY;
+        const len2 = ex * ex + ey * ey;
+        const t =
+          len2 > 0 ? ((screenX - prev.screenX) * ex + (screenY - prev.screenY) * ey) / len2 : 0;
+        if (
+          t > 0 &&
+          t < 1 &&
+          Math.hypot(prev.screenX + t * ex - screenX, prev.screenY + t * ey - screenY) <
+            Math.min(maxDistancePx, best?.distancePx ?? Infinity)
+        ) {
+          consider(at(prev.param + t * (cur.param - prev.param)));
+        }
+      }
+      prev = cur;
     }
   }
 
