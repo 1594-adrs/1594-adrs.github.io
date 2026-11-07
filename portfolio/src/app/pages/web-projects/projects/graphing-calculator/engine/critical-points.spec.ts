@@ -232,8 +232,7 @@ describe('computePointsOfInterest: coincident points', () => {
       'f1 & f2 intersection',
       'max of f2',
       'min of f1',
-      'root of f1',
-      'root of f2',
+      'root of f1 & f2',
     ]);
   });
 

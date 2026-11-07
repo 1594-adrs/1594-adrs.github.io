@@ -160,31 +160,39 @@ export function findCriticalPoints(
 
 /** Points of interest for a set of named explicit curves: each curve's roots and
  *  local extrema, plus pairwise intersections between the curves. Points at the same spot
- *  (the min and the root of x^2 at 0) are one entry with the labels joined. */
+ *  (the min and the root of x^2 at 0) are one entry; its label groups the curves per kind
+ *  ("root of f1 & f2"). */
 export function computePointsOfInterest(
   curves: NamedCurve[],
   a: number,
   b: number,
 ): PointOfInterest[] {
   const points: PointOfInterest[] = [];
+  const parts = new Map<PointOfInterest, Map<string, string[]>>();
   const tol = (b - a) * 1e-9;
-  const add = (p: PointOfInterest) => {
-    const same = points.find(
-      (q) => Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= 1e-9 * Math.max(1, Math.abs(p.y)),
+  const add = (x: number, y: number, kind: string, name: string) => {
+    let same = points.find(
+      (q) => Math.abs(q.x - x) <= tol && Math.abs(q.y - y) <= 1e-9 * Math.max(1, Math.abs(y)),
     );
-    if (!same) points.push(p);
-    else {
-      same.label += `, ${p.label}`;
+    if (!same) {
+      same = { x, y, label: '' };
+      points.push(same);
+      parts.set(same, new Map());
+    } else if (y === 0) {
       // An exact root beats a refined extremum's -2.6e-23 for the shared coordinates.
-      if (p.y === 0) [same.x, same.y] = [p.x, p.y];
+      [same.x, same.y] = [x, y];
     }
+    const byKind = parts.get(same)!;
+    const names = byKind.get(kind) ?? [];
+    if (!names.includes(name)) names.push(name);
+    byKind.set(kind, names);
   };
   const excluded = (c: NamedCurve, x: number) => atExcludedEdge(x, c.domain, tol);
 
   for (const curve of curves) {
     for (const cp of findCriticalPoints(curve.fn, a, b)) {
       if (excluded(curve, cp.x)) continue;
-      add({ x: cp.x, y: cp.y, label: `${cp.kind} of ${curve.label}` });
+      add(cp.x, cp.y, cp.kind, curve.label);
     }
   }
 
@@ -193,9 +201,18 @@ export function computePointsOfInterest(
     for (const pt of findIntersections(evalFns, a, b)) {
       if (pt.functionIndices.some((i) => excluded(curves[i], pt.x))) continue;
       const names = pt.functionIndices.map((i) => curves[i].label).join(' & ');
-      add({ x: pt.x, y: pt.y, label: `${names} intersection` });
+      add(pt.x, pt.y, 'intersection', names);
     }
   }
 
+  for (const point of points) {
+    point.label = [...parts.get(point)!]
+      .map(([kind, names]) =>
+        kind === 'intersection'
+          ? names.map((n) => `${n} intersection`).join(', ')
+          : `${kind} of ${names.join(' & ')}`,
+      )
+      .join(', ');
+  }
   return points;
 }

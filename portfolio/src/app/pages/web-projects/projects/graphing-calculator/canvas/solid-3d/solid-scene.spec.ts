@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BoxGeometry, Color, type Scene, type WebGLRenderer } from 'three';
+import { BoxGeometry, Color, Vector3, type Scene, type WebGLRenderer } from 'three';
 
 // jsdom has no WebGL: inject a recording fake renderer; every other three.js class stays real.
 const fake = { instances: [] as FakeRenderer[] };
@@ -86,5 +86,39 @@ describe('SolidScene.setPalette', () => {
     expect((inner.scene.background as Color).getHex()).toBe(0xffffff);
     expect(disposeSpy).toHaveBeenCalledTimes(1);
     expect(inner.grid.geometry).not.toBe(oldGrid);
+  });
+});
+
+describe('SolidScene camera', () => {
+  const make = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 200;
+    const scene = new SolidScene(canvas, createFake);
+    const camera = (scene as unknown as { camera: { position: Vector3 } }).camera;
+    const dist = () => camera.position.length();
+    return { scene, camera, dist };
+  };
+
+  it('moves away on a positive delta (wheel down, "-") and closer on a negative one', () => {
+    const { scene, dist } = make();
+    const start = dist();
+    scene.zoomCamera(100);
+    expect(dist()).toBeGreaterThan(start);
+    scene.zoomCamera(-200);
+    expect(dist()).toBeLessThan(start);
+  });
+
+  it('recovers a finite camera after a solid whose bounds overflow to NaN', () => {
+    const { scene, camera } = make();
+    const bad = new BoxGeometry();
+    (bad.getAttribute('position').array as Float32Array)[0] = NaN;
+    scene.updateSolidPieces([bad], '#00ff88');
+    expect(Number.isFinite(camera.position.x)).toBe(true);
+    camera.position.set(NaN, NaN, NaN);
+    scene.updateSolidPieces([new BoxGeometry(2, 2, 2)], '#00ff88');
+    expect([camera.position.x, camera.position.y, camera.position.z].every(Number.isFinite)).toBe(
+      true,
+    );
   });
 });

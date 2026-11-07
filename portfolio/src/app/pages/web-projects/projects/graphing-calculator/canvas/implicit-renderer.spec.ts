@@ -325,6 +325,7 @@ describe('drawImplicitCurve contour quality', () => {
       },
       lineTo(x: number, y: number) {
         segs.push([from[0], from[1], x, y]);
+        from = [x, y];
       },
     };
     drawImplicitCurve(ctx as unknown as CanvasRenderingContext2D, vp, fn, '#fff', w, h, coarse);
@@ -372,6 +373,39 @@ describe('drawImplicitCurve contour quality', () => {
     const fn = (x: number, y: number) => x * x + y * y - 1;
     const coarse = segments(vp, fn, 1800, 1800, true).length;
     expect(segments(vp, fn, 1800, 1800).length).toBeGreaterThan(coarse * 2);
+  });
+
+  it('chains a closed curve into a single subpath so a dash pattern runs along it', () => {
+    vi.stubGlobal('Path2D', undefined);
+    const ctx = { beginPath() {}, stroke() {}, moveTo: vi.fn(), lineTo: vi.fn() };
+    const fn = (x: number, y: number) => x * x + y * y - 4;
+    drawImplicitCurve(
+      ctx as unknown as CanvasRenderingContext2D,
+      new Viewport(),
+      fn,
+      '#fff',
+      400,
+      300,
+    );
+    expect(ctx.moveTo).toHaveBeenCalledTimes(1);
+    expect(ctx.lineTo.mock.calls.length).toBeGreaterThan(100);
+  });
+
+  it('skips sub-cell refinement when the contour is denser than the grid', () => {
+    vi.stubGlobal('Path2D', undefined);
+    const ctx = { beginPath() {}, stroke() {}, moveTo() {}, lineTo() {} };
+    let evals = 0;
+    const fn = (x: number, y: number) => (evals++, Math.sin(x * x + y * y) - 0.5);
+    const vp = new Viewport(-100, 100, -85, 85);
+    drawImplicitCurve(ctx as unknown as CanvasRenderingContext2D, vp, fn, '#fff', 1060, 900);
+    expect(evals).toBe(401 * 401);
+  });
+
+  it('still refines a sparse contour on the capped grid', () => {
+    let evals = 0;
+    const fn = (x: number, y: number) => (evals++, x * x + y * y - 1);
+    segments(new Viewport(-10, 10, -8.5, 8.5), fn, 1060, 900);
+    expect(evals).toBeGreaterThan(401 * 401);
   });
 
   it('resolves a saddle cell by its centre value', () => {

@@ -77,7 +77,7 @@ interface ArcSample {
 
 /** Frustum lateral area between two arc samples: π(r0 + r1)·√(Δt² + Δc²). Exact for a
  *  straight segment between the samples - the true arc's curvature is the only error source,
- *  so refining (see `refine` below) drives it to zero without ever taking a derivative. */
+ *  so refining (see `computeArcSum`) drives it to zero without ever taking a derivative. */
 function frustum(s0: ArcSample, s1: ArcSample): number {
   const dt = s1.t - s0.t;
   const dc = s1.c - s0.c;
@@ -93,6 +93,8 @@ const SEED_SEGMENTS = 32;
 const REL_TOL = 1e-13;
 const MAX_DEPTH = 60;
 const MAX_EVALS = 200_000;
+/** Relative error left by a budget cut above which the sum is rejected rather than shown. */
+const MAX_UNRESOLVED = 1e-4;
 
 /** Sum of the (adaptively refined) frustum areas of a boundary's polyline over [pa, pb];
  *  NaN if the curve is non-finite anywhere it's sampled. */
@@ -122,26 +124,32 @@ function computeArcSum(
   const scale = Math.max(1e-12, Math.abs(rough));
 
   let evals = SEED_SEGMENTS + 1;
-  let failed = false;
-
-  const refine = (s0: ArcSample, s1: ArcSample, depth: number): number => {
-    const value = frustum(s0, s1);
-    if (failed || depth >= MAX_DEPTH || evals >= MAX_EVALS) return value;
-    const sm = sample(0.5 * (s0.t + s1.t));
-    evals++;
-    if (!sm) {
-      failed = true;
-      return value;
-    }
-    const refined = frustum(s0, sm) + frustum(sm, s1);
-    if (Math.abs(refined - value) <= REL_TOL * scale) return refined;
-    return refine(s0, sm, depth + 1) + refine(sm, s1, depth + 1);
-  };
-
   let total = 0;
-  for (let i = 0; i < SEED_SEGMENTS; i++) total += refine(seeds[i]!, seeds[i + 1]!, 0);
-
-  return failed ? NaN : total;
+  let unresolved = 0;
+  // Breadth-first, so a budget cut leaves every part equally refined (depth-first spent it all on
+  // the left of a fast oscillation and summed the rest unrefined).
+  let level: { s0: ArcSample; s1: ArcSample; err: number }[] = [];
+  for (let i = 0; i < SEED_SEGMENTS; i++) level.push({ s0: seeds[i]!, s1: seeds[i + 1]!, err: 0 });
+  for (let depth = 0; level.length > 0; depth++) {
+    const next: typeof level = [];
+    for (const { s0, s1, err } of level) {
+      const value = frustum(s0, s1);
+      if (depth >= MAX_DEPTH || evals >= MAX_EVALS) {
+        total += value;
+        unresolved += err;
+        continue;
+      }
+      const sm = sample(0.5 * (s0.t + s1.t));
+      evals++;
+      if (!sm) return NaN;
+      const refined = frustum(s0, sm) + frustum(sm, s1);
+      const diff = Math.abs(refined - value);
+      if (diff <= REL_TOL * scale) total += refined;
+      else next.push({ s0, s1: sm, err: diff / 2 }, { s0: sm, s1, err: diff / 2 });
+    }
+    level = next;
+  }
+  return unresolved <= MAX_UNRESOLVED * Math.abs(total) ? total : NaN;
 }
 
 /** Surface of revolution of one boundary (curve or baseline) over [pa, pb] - the frustum

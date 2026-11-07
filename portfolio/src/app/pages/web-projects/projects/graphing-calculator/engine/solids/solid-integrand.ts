@@ -185,6 +185,18 @@ export function computePieces(spec: SolidSpec): SolidPiece[] {
 
 function findPieceIndex(pieces: SolidPiece[], t: number): number {
   if (pieces.length === 0) return -1;
+  // A shared endpoint belongs to the earlier piece.
+  let lo = 0;
+  let hi = pieces.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pieces[mid].a - EPS <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  if (t >= pieces[lo].a - EPS && t <= pieces[lo].b + EPS) {
+    while (lo > 0 && t <= pieces[lo - 1].b + EPS && t >= pieces[lo - 1].a - EPS) lo--;
+    return lo;
+  }
   for (let i = 0; i < pieces.length; i++) {
     const p = pieces[i];
     if (t >= p.a - EPS && t <= p.b + EPS) return i;

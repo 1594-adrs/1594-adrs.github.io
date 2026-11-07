@@ -170,15 +170,16 @@ export class SolidScene {
   private frameSolid(force = false): void {
     const box = new Box3();
     for (const mesh of this.solidPieceMeshes) box.expandByObject(mesh);
-    const hasBounds = !box.isEmpty();
-    const radius = hasBounds ? Math.max(box.getBoundingSphere(new Sphere()).radius, 0.5) : 0;
+    const sphereRadius = box.isEmpty() ? NaN : box.getBoundingSphere(new Sphere()).radius;
+    const hasBounds = Number.isFinite(sphereRadius);
+    const radius = hasBounds ? Math.max(sphereRadius, 0.5) : 0;
     this.extent = hasBounds ? Math.max(radius * 2.5, 2) : 10;
     this.applyExtent();
     const ratio = this.framedRadius > 0 ? radius / this.framedRadius : 0;
     if (!force && this.framedRadius > 0 && ratio > 0.8 && ratio < 1.25) return;
 
     const dir = this.camera.position.clone().sub(this.target);
-    if (dir.lengthSq() === 0) dir.set(4, 3, 4);
+    if (!(dir.lengthSq() > 0 && Number.isFinite(dir.lengthSq()))) dir.set(4, 3, 4);
     dir.normalize();
     if (!hasBounds) {
       this.target.set(0, 0, 0);
@@ -330,12 +331,18 @@ export class SolidScene {
     this.camera.lookAt(this.target);
   }
 
+  resetView(): void {
+    this.camera.position.copy(this.target).add(new Vector3(4, 3, 4));
+    this.frameSolid(true);
+  }
+
+  /** Positive delta (wheel down, '-', pinch in) moves the camera away. */
   zoomCamera(delta: number): void {
     const offset = this.camera.position.clone().sub(this.target);
     const dist = offset.length();
     // Step scales with distance so zooming feels the same for small and large solids.
     const step = delta * 0.01 * (dist / Math.hypot(4, 3, 4));
-    const newDist = Math.max(this.minDist, Math.min(this.maxDist, dist - step));
+    const newDist = Math.max(this.minDist, Math.min(this.maxDist, dist + step));
     this.camera.position.copy(this.target).add(offset.normalize().multiplyScalar(newDist));
   }
 

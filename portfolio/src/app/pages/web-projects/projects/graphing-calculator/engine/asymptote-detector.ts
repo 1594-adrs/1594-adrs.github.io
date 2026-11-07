@@ -212,8 +212,32 @@ function binarySearchAsymptote(
     if (likeLeft) left = mid;
     else right = mid;
   }
+  if (edge && isOverflowEdge(fn, left, right, dx)) return null;
   const vx = (left + right) / 2;
   return isGenuineVerticalAsymptote(fn, vx, dx) ? vx : null;
+}
+
+/**
+ * Adjacent doubles `left`/`right` straddle a finite value climbing past Number.MAX_VALUE into a
+ * stretch of ±Infinity (e^x at 709.78): double overflow, not a pole. A pole's own overflow is
+ * only ULPs wide (1/x^2 at 0), and a jump onto ±Infinity (e^(1/x) at 0) starts from a small value.
+ */
+function isOverflowEdge(
+  fn: (x: number) => number,
+  left: number,
+  right: number,
+  dx: number,
+): boolean {
+  const yl = rawEval(fn, left);
+  const finiteLeft = Number.isFinite(yl);
+  const inside = finiteLeft ? yl : rawEval(fn, right);
+  const outside = finiteLeft ? right : left;
+  const beyond = outside + (finiteLeft ? 1 : -1) * 1e-3 * dx;
+  return (
+    Math.abs(inside) > 1e300 &&
+    Math.abs(rawEval(fn, outside)) === Infinity &&
+    Math.abs(rawEval(fn, beyond)) === Infinity
+  );
 }
 
 /**
@@ -233,10 +257,11 @@ function isGenuineVerticalAsymptote(fn: (x: number) => number, vx: number, dx: n
   for (const dir of [-1, 1] as const) {
     const vals: number[] = [];
     for (const off of offsets) {
-      const y = safeEval(fn, vx + dir * off);
-      if (y !== null) vals.push(Math.abs(y));
+      const y = rawEval(fn, vx + dir * off);
+      if (!Number.isNaN(y)) vals.push(Math.abs(y));
     }
     if (vals.length < 3) continue;
+    if (vals[vals.length - 1] === Infinity) return true;
 
     let monotonic = true;
     for (let i = 1; i < vals.length; i++) {
@@ -478,6 +503,14 @@ function safeEval(fn: (x: number) => number, x: number): number | null {
     return isFinite(v) ? v : null;
   } catch {
     return null;
+  }
+}
+
+function rawEval(fn: (x: number) => number, x: number): number {
+  try {
+    return fn(x);
+  } catch {
+    return NaN;
   }
 }
 

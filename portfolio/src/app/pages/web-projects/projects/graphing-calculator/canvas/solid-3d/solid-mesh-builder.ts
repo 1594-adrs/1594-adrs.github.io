@@ -242,3 +242,56 @@ export function buildSolidGeometry(
   }
   return geometries;
 }
+
+/** Above this the float32 vertex buffers and three.js bounding-sphere maths overflow to NaN. */
+const MAX_DRAW_COORD = 1e15;
+/** A midpoint this far (as a fraction of the curve's range) off the chord means the samples alias. */
+const ALIAS_DEVIATION = 0.1;
+const ALIAS_INTERVAL_SHARE = 0.05;
+
+export type SolidMeshNotice = 'too-large' | 'under-resolved' | null;
+
+/**
+ * Checks the boundary curves at the same samples the mesh uses: 'too-large' when a coordinate
+ * cannot be drawn, 'under-resolved' when many midpoints stray from the chord (the curve
+ * oscillates faster than the mesh samples it).
+ */
+export function solidMeshNotice(
+  spec: SolidSpec,
+  pieces: SolidPiece[],
+  opts: SolidMeshOptions = {},
+): SolidMeshNotice {
+  const totalBudget = opts.maxTotalSamples ?? DEFAULT_MAX_TOTAL_SAMPLES;
+  const validPieces = pieces.filter(isValidPiece);
+  const totalLength = validPieces.reduce((sum, piece) => sum + (piece.b - piece.a), 0);
+  const baseline = baselineFor(spec);
+  if (spec.axis && Math.abs(spec.axis.value) > MAX_DRAW_COORD) return 'too-large';
+  let intervals = 0;
+  let aliased = 0;
+  for (const piece of validPieces) {
+    if (Math.max(Math.abs(piece.a), Math.abs(piece.b)) > MAX_DRAW_COORD) return 'too-large';
+    const n = Math.max(2, samplesForPiece(piece.b - piece.a, totalLength, totalBudget));
+    const dt = (piece.b - piece.a) / n;
+    for (const index of [piece.upperIndex, piece.lowerIndex]) {
+      if (index === null) continue;
+      const fn = boundaryFn(spec, index, baseline);
+      const v = Array.from({ length: n + 1 }, (_, i) => fn(piece.a + i * dt));
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const y of v) {
+        if (!isFiniteNum(y)) continue;
+        if (Math.abs(y) > MAX_DRAW_COORD) return 'too-large';
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+      }
+      if (!(hi > lo)) continue;
+      for (let i = 0; i < n; i++) {
+        const mid = fn(piece.a + (i + 0.5) * dt);
+        if (!isFiniteNum(mid) || !isFiniteNum(v[i]) || !isFiniteNum(v[i + 1])) continue;
+        intervals++;
+        if (Math.abs(mid - (v[i] + v[i + 1]) / 2) > ALIAS_DEVIATION * (hi - lo)) aliased++;
+      }
+    }
+  }
+  return intervals > 0 && aliased > ALIAS_INTERVAL_SHARE * intervals ? 'under-resolved' : null;
+}

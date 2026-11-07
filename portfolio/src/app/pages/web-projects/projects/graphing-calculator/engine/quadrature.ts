@@ -102,6 +102,7 @@ const MAX_STAGNANT = 12;
 // stall around 1e-6 within the default budget) 'ok' while flagging real failures (sin(1000x)
 // over [0, 10] reports an error of 0.38 on a value of 2.5e-4).
 const INACCURATE_REL = 1e-5;
+const ROUNDOFF_REL = 64 * Number.EPSILON;
 const reportLimit = (tol: number, total: number) =>
   Math.max(tol, INACCURATE_REL) * Math.max(1, Math.abs(total));
 // Intervals wider than this get extra panel boundaries at 0 and +-10^k (see interestPoints).
@@ -467,6 +468,8 @@ interface Pass {
   total: number;
   totalError: number;
   tailError: number;
+  /** Sum of |panel value|: the integrand's size, which a cancelling total (10^100*x on [-1, 1]) hides. */
+  absTotal: number;
   panels: Panel[];
   divergentPoint?: number;
   undefinedPoint?: number;
@@ -498,6 +501,7 @@ function runPass(
   let total = 0;
   let totalError = 0;
   let tailError = 0;
+  let tailAbs = 0;
   let divergentPoint: number | undefined;
   let undefinedPoint: number | undefined;
   let forced = false;
@@ -581,6 +585,7 @@ function runPass(
     if (tail && tail.hi === boundaries[i + 1]) {
       total += tail.value;
       tailError += tail.error;
+      tailAbs += Math.abs(tail.value);
       continue;
     }
     processPanel(boundaries[i], boundaries[i + 1]);
@@ -618,6 +623,7 @@ function runPass(
     total,
     totalError,
     tailError,
+    absTotal: panels.reduce((sum, p) => sum + Math.abs(p.kronrod), tailAbs),
     panels,
     divergentPoint,
     undefinedPoint,
@@ -701,7 +707,12 @@ export function integrateAdaptive(
     pass = runPass(f, a, b, tol, maxEvals, breakpoints, singular);
   }
 
-  const { total, divergentPoint, undefinedPoint } = pass;
+  const { divergentPoint, undefinedPoint } = pass;
+  // Below the rounding of the summed panels the total carries no digits: x on [-1, 1] is 0.
+  const total =
+    Number.isFinite(pass.absTotal) && Math.abs(pass.total) <= ROUNDOFF_REL * pass.absTotal
+      ? 0
+      : pass.total;
   const error = pass.totalError + pass.tailError;
   if (divergentPoint !== undefined) {
     return { value: total, error, status: 'divergent', badPoint: divergentPoint };
@@ -714,7 +725,7 @@ export function integrateAdaptive(
   }
   const limit = reportLimit(tol, total);
   if (
-    error > limit ||
+    error > reportLimit(tol, Math.max(Math.abs(total), pass.absTotal)) ||
     (pass.missed !== undefined ? pass.missed : missedPeak(f, a, b, pass, limit)) !== null
   ) {
     return { value: total, error, status: 'inaccurate' };

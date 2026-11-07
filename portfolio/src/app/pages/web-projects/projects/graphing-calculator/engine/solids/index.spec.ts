@@ -775,3 +775,40 @@ describe('computeSolid: displayed terms integrate to the volume', () => {
     expect(relErr(r.volume!, Math.PI * Math.PI)).toBeLessThanOrEqual(1e-9);
   });
 });
+
+describe('computeSolid surface warning', () => {
+  it('explains a missing surface area when the oscillation cannot be resolved', () => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr('sin(3000*x)')],
+      a: 0,
+      b: Math.PI,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    expect(r.volume).not.toBeNull();
+    expect(r.surfaceArea).toBeNull();
+    expect(r.issues.some((i) => i.message.includes('surface area is not shown'))).toBe(true);
+  });
+});
+
+describe('computeSolid with thousands of pieces', () => {
+  it('4 oscillating curves on [0, 10] stay interactive (was ~7 s with a linear piece lookup)', () => {
+    const curves = ['sin(50*x)', 'cos(50*x)', 'sin(37*x)', 'cos(41*x)'].map((e, i) =>
+      curveFromExpr(e, `f${i + 1}`),
+    );
+    const start = performance.now();
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves,
+      a: 0,
+      b: 10,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    const elapsed = performance.now() - start;
+    expect(r.pieces.length).toBeGreaterThan(1000);
+    expect(relErr(r.volume!, 27.5998647)).toBeLessThanOrEqual(1e-7);
+    expect(elapsed).toBeLessThan(4000);
+  });
+});

@@ -396,3 +396,18 @@ describe('integrateAdaptive: huge bounds, narrow peaks, budget, overflow', () =>
     expect(integrateAdaptive((x) => x, 0, NaN).status).toBe('undefined');
   });
 });
+
+describe('integrateAdaptive on huge-magnitude integrands', () => {
+  it('judges accuracy against the integrand size, not the cancelled total', () => {
+    const r = integrateAdaptive((x) => 1e100 * x, -1, 1);
+    expect(r.status).toBe('ok');
+    expect(r.value).toBe(0);
+    expect(integrateAdaptive((x) => 1e20 * x, -1, 1).status).toBe('ok');
+  });
+
+  it('reports a total below summation rounding as 0', () => {
+    expect(integrateAdaptive(Math.sin, 0, 2 * Math.PI).value).toBe(0);
+    expect(integrateAdaptive((x) => x, -1, 1).value).toBe(0);
+    expect(integrateAdaptive((x) => 1e-20 * x, 0, 1).value).toBeCloseTo(5e-21, 30);
+  });
+});
