@@ -5,7 +5,10 @@
 
 <app-navbar [class.hidden]="!isAppPage()"></app-navbar>
 <app-social-buttons [class.hidden]="!isAppPage()"></app-social-buttons>
-<app-progress-bar [class.hidden]="!isAppPage()"></app-progress-bar>
+@if (isAppPage()) {
+  <!-- Removed, not hidden, elsewhere: its <body> ResizeObserver loops on the math keyboard's padding. -->
+  <app-progress-bar></app-progress-bar>
+}
 
 <main id="main-content" tabindex="-1">
   <router-outlet />

@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FUNCTION_COLORS } from '../../utils/color';
+import { CanvasThemeState } from '../../state/canvas-theme.state';
 
 /** Small swatch button that opens a popover with the 5 palette presets plus a native
  *  color input, for recoloring one plotted function. Emits `colorChange` on any pick. */
@@ -26,6 +27,12 @@ export class ColorPicker {
   open = signal(false);
 
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private theme = inject(CanvasThemeState, { optional: true });
+
+  /** How a colour is drawn on the canvas in the current theme (darkened on the light one). */
+  shown(color: string): string {
+    return this.theme?.palette().curve(color) ?? color;
+  }
 
   readonly presets = FUNCTION_COLORS;
 

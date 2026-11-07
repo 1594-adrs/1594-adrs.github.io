@@ -73,7 +73,7 @@
   width: 100%;
   min-width: 6ch;
   min-height: 1.9rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--color-surface-fill);
   border: 1px solid var(--color-border);
   color: var(--color-text);
   font-family: var(--font-family);

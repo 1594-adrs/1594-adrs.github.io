@@ -3,7 +3,7 @@
   padding: 0.4rem 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--color-surface-faint);
 }
 .value-table-header {
   display: flex;
@@ -31,7 +31,7 @@
 }
 .action-btn:hover {
   color: var(--color-text);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--color-surface-hover);
 }
 .value-table-controls {
   display: grid;
@@ -51,7 +51,7 @@
   width: 100%;
   min-width: 6ch;
   min-height: 1.9rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--color-surface-fill);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text);
@@ -110,7 +110,7 @@
   border-bottom: 1px solid var(--color-border);
 }
 .value-table tbody tr:nth-child(even) {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--color-surface-faint);
 }
 
 @media (pointer: coarse) {

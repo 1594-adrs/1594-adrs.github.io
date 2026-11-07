@@ -11,16 +11,6 @@
   font-size: 0.85rem;
   color: var(--color-text-subtle);
 }
-/* Mirrors LIGHT_PALETTE.background so the frame matches the print canvas before it paints. */
-.canvas-container.canvas-light {
-  --color-canvas-bg: #ffffff;
-}
-.canvas-light .canvas-ctrl-btn.active {
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-bg-dark));
-}
-.canvas-light .canvas-ctrl-btn:focus-visible {
-  outline-color: var(--color-bg-dark);
-}
 .canvas-container canvas {
   /* The app handles pan/pinch itself; stop the browser from scrolling/zooming the page. */
   touch-action: none;
@@ -37,7 +27,6 @@
 .solid-view-toggle {
   display: flex;
   gap: 3px;
-  margin-top: 0.4rem;
 }
 .solid-view-toggle .t-btn {
   flex: 1;
@@ -46,18 +35,23 @@
   padding: 6px 2px;
 }
 
-/* Always-visible vertical control stack, top-right — discoverable on touch and desktop alike. */
+/* Top-right control stack. Columns grow leftwards (rtl) when the visible height can't fit
+   one column, so every control stays reachable on short screens and above the sheet. */
 .canvas-controls {
+  --ctl: 36px;
   position: absolute;
   top: calc(10px + env(safe-area-inset-top));
   right: calc(10px + env(safe-area-inset-right));
   z-index: 2;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, var(--ctl));
   gap: 4px;
+  direction: rtl;
+  max-height: calc(100% - 20px - env(safe-area-inset-top));
 }
-.canvas-ctrl-output:not(:first-child) {
-  margin-top: 6px;
+.canvas-controls > * {
+  direction: ltr;
 }
 .canvas-ctrl-shortcuts-anchor {
   position: relative;
@@ -68,10 +62,10 @@
   right: calc(100% + 8px);
 }
 .canvas-ctrl-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--color-border);
-  background: rgba(10, 10, 15, 0.85);
+  width: var(--ctl);
+  height: var(--ctl);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-glass);
   backdrop-filter: blur(4px);
   color: var(--color-text-muted);
   font-size: 15px;
@@ -85,28 +79,100 @@
   justify-content: center;
   border-radius: 6px;
 }
-.canvas-ctrl-btn:hover {
+.canvas-ctrl-btn:hover:not(:disabled) {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
 .canvas-ctrl-btn.active {
   border-color: var(--color-primary);
   color: var(--color-primary);
-  background: rgba(0, 255, 136, 0.08);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-bg-dark));
+}
+.canvas-ctrl-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-/* Touch target >=44x44px on coarse pointers (desktop/mouse layout is unaffected). */
 @media (pointer: coarse) {
+  .canvas-controls {
+    --ctl: 44px;
+  }
   .canvas-ctrl-btn {
-    width: 44px;
-    height: 44px;
     font-size: 18px;
   }
 }
 
-/* Mobile: a fully expanded sheet leaves no room for the control stack. */
-@media (max-width: 768px) {
-  .sheet-full .canvas-controls {
+@media (max-width: 768px) and (min-height: 501px) {
+  .sheet-full:not(.kb-open) .canvas-controls {
     display: none;
+  }
+  .calculator-layout:not(.kb-open):has(> .panel.snap-peek) .canvas-controls {
+    max-height: calc(100% - var(--peek-h) - 20px - env(safe-area-inset-top));
+  }
+  .calculator-layout:not(.kb-open):has(> .panel.snap-half) .canvas-controls {
+    max-height: calc(50% - 20px - env(safe-area-inset-top));
+  }
+  .calculator-layout.kb-open .canvas-controls {
+    max-height: calc(100% - max(55%, min(260px, 100%)) - 20px);
+  }
+}
+
+/* Status toast (share, undo, invalid link): a snackbar at the bottom of the visible plot, above
+   the sheet on phones, so it shows whatever the panel scroll is doing. The control stack fills
+   from the top-right, so the centred toast stays clear of it. */
+.share-notice {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: calc(var(--sidebar-w) + (100% - var(--sidebar-w)) / 2);
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(420px, calc(100% - var(--sidebar-w) - 128px));
+  margin: 0;
+  padding: 8px 14px;
+  background: var(--color-bg-card);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px var(--color-shadow);
+  font:
+    13px/1.4 Inter,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease-out,
+    translate 0.18s ease-out;
+}
+@media (max-width: 768px) and (min-height: 501px) {
+  .calculator-layout:has(> .panel.snap-peek) > .share-notice {
+    bottom: calc(var(--peek-h) + 12px);
+  }
+  .calculator-layout:has(> .panel.snap-half) > .share-notice {
+    bottom: calc(50% + 12px);
+  }
+  .calculator-layout.sheet-full > .share-notice {
+    bottom: auto;
+    top: calc(8px + env(safe-area-inset-top));
+  }
+  .calculator-layout.kb-open > .share-notice {
+    top: auto;
+    bottom: min(calc(max(55%, min(260px, 100%)) + 12px), calc(100% - 56px));
+  }
+}
+@starting-style {
+  .share-notice {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+}
+.share-notice:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-notice {
+    transition: none;
   }
 }

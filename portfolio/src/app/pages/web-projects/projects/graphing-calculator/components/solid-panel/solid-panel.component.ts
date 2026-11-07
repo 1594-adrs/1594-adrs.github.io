@@ -3,6 +3,7 @@ import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { MathInput } from '../math-input/math-input';
 import { IntegralFormulaComponent } from '../integral-formula/integral-formula.component';
 import { SolidToolState } from '../../state/solid-tool.state';
+import { CanvasThemeState } from '../../state/canvas-theme.state';
 import type { CrossSectionShape, SolidMethod } from '../../engine/solids/solid.types';
 
 const METHOD_GUIDANCE: Record<SolidMethod, string> = {
@@ -36,6 +37,11 @@ const SHAPE_LABELS: Record<CrossSectionShape, string> = {
 })
 export class SolidPanelComponent {
   state = inject(SolidToolState);
+  private theme = inject(CanvasThemeState, { optional: true });
+
+  curveColor(color: string): string {
+    return this.theme?.palette().curve(color) ?? color;
+  }
 
   methods: SolidMethod[] = ['disk-washer', 'shell', 'cross-section'];
   shapes: CrossSectionShape[] = [
