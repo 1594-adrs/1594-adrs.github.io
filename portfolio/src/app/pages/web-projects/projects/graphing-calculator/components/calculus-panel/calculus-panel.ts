@@ -19,8 +19,8 @@ import {
   type SeriesView,
 } from '../../state/calculus-tool.state';
 import { parseLimitText } from '../../engine/parse-limit';
-import { COLOR_SEQ_PARTIAL, COLOR_SEQ_SUM, COLOR_SEQ_TERM } from '../../canvas/calculus-renderer';
-import { COLOR_ODE_SOLUTION, COLOR_SLOPE_FIELD } from '../../canvas/slope-field-renderer';
+import { DARK_PALETTE } from '../../canvas/palette';
+import { CanvasThemeState } from '../../state/canvas-theme.state';
 import { formatValue } from '../../utils/format-value';
 
 const ANNOUNCE_DELAY_MS = 700;
@@ -57,14 +57,21 @@ export class CalculusPanel {
     { value: 'euler', label: 'Euler', aria: 'Euler, fixed step' },
     { value: 'rk4', label: 'RK4', aria: 'Runge–Kutta 4, fixed step' },
   ];
-  /** Canvas colours for the legends (the renderers' own constants, not copies). */
-  protected readonly colors = {
-    term: COLOR_SEQ_TERM,
-    partial: COLOR_SEQ_PARTIAL,
-    sum: COLOR_SEQ_SUM,
-    field: COLOR_SLOPE_FIELD,
-    solution: COLOR_ODE_SOLUTION,
-  };
+  private readonly theme = inject(CanvasThemeState, { optional: true });
+  private readonly palette = computed(() => this.theme?.palette() ?? DARK_PALETTE);
+  protected readonly colors = computed(() => {
+    const p = this.palette();
+    return {
+      term: p.seqTerm,
+      partial: p.seqPartial,
+      sum: p.seqSum,
+      field: p.slopeField,
+      solution: p.ink,
+    };
+  });
+  protected curveColor(color: string): string {
+    return this.palette().curve(color);
+  }
   protected readonly format = formatValue;
   protected readonly sub = sub;
 

@@ -13,7 +13,7 @@
   font-family: var(--font-family);
   font-size: 13px;
   padding: 4px 8px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--color-surface-faint);
   border: 1px solid var(--color-border);
   border-radius: 5px;
 }
@@ -40,20 +40,11 @@
   font-size: 12px;
 }
 
-.result-note,
-.share-notice {
+.result-note {
   flex-basis: 100%;
   margin: 0;
   font-size: 12px;
   color: var(--color-text-muted);
-}
-
-.share-notice {
-  padding: 0 0.75rem;
-}
-
-.share-notice:empty {
-  display: none;
 }
 
 .breakdown,
@@ -65,6 +56,8 @@
 }
 
 .breakdown summary {
+  min-height: 24px;
+  line-height: 24px;
   cursor: pointer;
   color: var(--color-text-muted);
 }
@@ -122,10 +115,10 @@
 
 /* Phones: keep the results visible at the bottom edge of the scrolling sheet, so they
    don't end up below the fold when the sheet is short. */
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-height: 501px) {
   .results-panel {
     position: sticky;
-    bottom: 0;
+    bottom: var(--tool-tabs-h);
     background: var(--color-bg-dark);
   }
 }
@@ -133,4 +126,98 @@
 /* Always-present live region wrapper; adds no box of its own. */
 .live-region {
   display: contents;
+}
+
+.range-section {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+.range-label {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-bottom: 0.3rem;
+}
+.range-inputs {
+  display: flex;
+  gap: 0.5rem;
+}
+.range-field {
+  flex: 1;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.range-field app-math-input {
+  flex: 1;
+  min-width: 60px;
+}
+
+.bounded-fn-selects {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+.multi-fn-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.multi-fn-toggle input {
+  accent-color: var(--color-primary);
+  margin: 0;
+}
+
+.tool-note {
+  padding: 0.3rem 0.75rem 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.evaluate-section {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+.eval-label {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.eval-math {
+  display: block;
+  width: 110px;
+}
+.eval-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 0.3rem;
+}
+.eval-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+}
+.eval-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.eval-value {
+  color: var(--color-primary);
+}
+
+@media (max-width: 375px) {
+  .range-inputs {
+    flex-wrap: wrap;
+  }
 }

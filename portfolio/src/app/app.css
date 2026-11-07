@@ -32,6 +32,12 @@
   opacity: 0.04;
 }
 
+/* data-theme exists only while the graphing calculator is mounted: no scanlines over the plot. */
+:host-context(html[data-theme]) .crt-overlay,
+:host-context(html[data-theme]) .noise-overlay {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .noise-overlay {
     animation: none;

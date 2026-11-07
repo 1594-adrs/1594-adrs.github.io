@@ -33,6 +33,17 @@ describe('paletteFor', () => {
     expect(contrastOnWhite(LIGHT_PALETTE.highlight)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('gives the dark palette AA tick labels and 3:1 axes on its background', () => {
+    const lum = (hex: string) =>
+      rgb(hex)
+        .map((c) => c / 255)
+        .map((s) => (s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (fg: string) => (lum(fg) + 0.05) / (lum(DARK_PALETTE.background) + 0.05);
+    expect(contrast(DARK_PALETTE.tickLabel)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(DARK_PALETTE.axis)).toBeGreaterThanOrEqual(3);
+  });
+
   it('keeps the revolution axis distinct from the coordinate axes', () => {
     for (const p of [DARK_PALETTE, LIGHT_PALETTE]) {
       expect(p.revolutionAxisLine.slice(0, 7)).not.toBe(p.axis);

@@ -44,6 +44,32 @@
       ) {
         document.documentElement.classList.add('has-custom-scrollbar');
       }
+      // A broken %-escape in the hash (#s=abc%) makes the router throw and fall back to /; escape
+      // it so the calculator reports the bad link instead. Registered before the router's listeners.
+      const escapeBadHash = () => {
+        try {
+          decodeURIComponent(location.hash);
+        } catch (e) {
+          const hash = location.hash.replace(/%/g, '%25');
+          history.replaceState(history.state, '', location.pathname + location.search + hash);
+        }
+      };
+      escapeBadHash();
+      addEventListener('popstate', escapeBadHash);
+      addEventListener('hashchange', escapeBadHash);
+      // Calculator theme before first paint (same key and rule as theme.state.ts).
+      if (location.pathname.startsWith('/web-projects/calculator')) {
+        let t = null;
+        try {
+          t = localStorage.getItem('graphing-calculator:theme');
+        } catch (e) {}
+        document.documentElement.dataset.theme =
+          t === 'light' || t === 'dark'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

@@ -3,9 +3,850 @@
   [class.kb-open]="kbHeight() > 0"
   [class.sheet-full]="uiLayout.sheetSnap() === 'full'"
 >
+  <aside
+    class="panel"
+    [class.snap-peek]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'peek'"
+    [class.snap-half]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'half'"
+    [class.snap-full]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'full'"
+    [style.height.px]="uiLayout.dragging() ? uiLayout.dragOffsetPx() : null"
+  >
+    <button
+      type="button"
+      class="panel-handle"
+      [attr.aria-expanded]="uiLayout.sheetSnap() !== 'peek'"
+      aria-label="Resize expressions panel"
+      (pointerdown)="onSheetHandlePointerDown($event)"
+      (click)="onSheetHandleClick()"
+    >
+      <span class="handle-bar"></span>
+    </button>
+
+    <div class="panel-header">
+      <a routerLink="/web-projects" class="back-link">Back</a>
+      <img src="favicon.svg" alt="1594·ADRS" class="panel-logo" width="16" height="16" />
+      <span class="header-title">Expressions</span>
+      <button
+        type="button"
+        class="header-help-btn header-theme"
+        aria-label="Dark theme"
+        [attr.aria-pressed]="!canvasTheme.isLight()"
+        [title]="
+          canvasTheme.isLight() ? 'Light theme: switch to dark' : 'Dark theme: switch to light'
+        "
+        (click)="canvasTheme.toggle()"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          @if (canvasTheme.isLight()) {
+            <circle cx="12" cy="12" r="4" fill="currentColor" />
+            <path
+              d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          } @else {
+            <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="currentColor" />
+          }
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="header-help-btn"
+        #helpBtn
+        (click)="showHelp.set(true)"
+        aria-label="Open help"
+        title="Help"
+      >
+        <app-icon name="help" />
+      </button>
+    </div>
+
+    <div class="panel-toolbar" role="group" aria-label="Edit and settings">
+      <button
+        type="button"
+        class="tb-btn"
+        [disabled]="!history.canUndo()"
+        (click)="undo()"
+        aria-label="Undo"
+        title="Undo (Ctrl+Z)"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path
+            d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="tb-btn"
+        [disabled]="!history.canRedo()"
+        (click)="redo()"
+        aria-label="Redo"
+        title="Redo (Ctrl+Shift+Z)"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path
+            d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <div class="angle-seg" role="group" aria-label="Angle unit for trig functions">
+        <button
+          type="button"
+          [attr.aria-pressed]="angleUnit() === 'rad'"
+          (click)="angleUnit() !== 'rad' && toggleAngleUnit()"
+          title="Angles in radians"
+        >
+          rad
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="angleUnit() === 'deg'"
+          (click)="angleUnit() !== 'deg' && toggleAngleUnit()"
+          title="Angles in degrees"
+        >
+          deg
+        </button>
+      </div>
+      <button
+        type="button"
+        class="tb-btn tb-push"
+        [class.active]="showKeyboard()"
+        [attr.aria-pressed]="showKeyboard()"
+        (click)="toggleKeyboard()"
+        aria-label="Math keyboard"
+        title="Math keyboard"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <rect
+            x="2.5"
+            y="6"
+            width="19"
+            height="12"
+            rx="2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          />
+          <path
+            d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M8 14h8"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="tb-btn tb-text"
+        (click)="share()"
+        title="Copy a link to this graph"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path
+            d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        Copy link
+      </button>
+    </div>
+    @if (shareFallbackUrl(); as url) {
+      <input
+        class="share-fallback"
+        type="text"
+        readonly
+        [value]="url"
+        aria-label="Share link"
+        (focus)="$any($event.target).select()"
+      />
+    }
+
+    <div class="panel-scroll" #panelScroll>
+      <div class="functions-list">
+        @for (fn of functions(); track fn.id ?? $index) {
+          <div
+            class="function-row"
+            [class.selected]="focusedInputIndex() === $index"
+            [attr.draggable]="rowDraggable()"
+            (pointerdown)="onRowPointerDown($event)"
+            (dragstart)="onDragStart($index, $event)"
+            (dragover)="onDragOver($index, $event)"
+            (drop)="onDrop($index, $event)"
+            (dragend)="onDragEnd()"
+          >
+            @if (fn.mode !== 'slider') {
+              <div class="fn-gutter">
+                <button
+                  type="button"
+                  class="visibility-dot"
+                  [class.visible]="fn.visible"
+                  [style.--dot-color]="canvasTheme.palette().curve(fn.color)"
+                  (click)="toggleVisibility($index)"
+                  [attr.aria-pressed]="fn.visible"
+                  [attr.aria-label]="'Show ' + functionLabel($index)"
+                  [title]="'Show ' + functionLabel($index)"
+                ></button>
+                <app-color-picker
+                  [color]="fn.color"
+                  [label]="'Change colour of f' + ($index + 1)"
+                  (colorChange)="updateColor($index, $event)"
+                />
+              </div>
+            } @else {
+              <div class="fn-gutter" aria-hidden="true"></div>
+            }
+            <div class="fn-expression">
+              <app-math-input
+                [inputId]="'fn-input-' + $index"
+                [value]="fn.raw"
+                [label]="'Function ' + ($index + 1) + ' expression'"
+                [invalid]="showError(fn, $index)"
+                [describedBy]="showError(fn, $index) ? 'fn-error-' + $index : null"
+                [placeholder]="
+                  fn.mode === 'implicit'
+                    ? 'x^2+y^2=1'
+                    : fn.mode === 'explicit-y'
+                      ? 'x=y^2'
+                      : fn.mode === 'parametric'
+                        ? 'cos(t),sin(t)'
+                        : fn.mode === 'polar'
+                          ? 'r=cos(3*theta)'
+                          : 'x^2, sin(x), x=y^2'
+                "
+                (valueChange)="updateExpression($index, $event)"
+                (issuesChange)="onMathIssues($index, $event)"
+                (focused)="onInputFocus($index)"
+                (blurred)="onInputBlur()"
+                (keyDown)="onFnInputKeyDown($index, $event)"
+              />
+            </div>
+            <div class="fn-actions">
+              <span class="move-stack">
+                <button
+                  class="action-btn move-btn"
+                  (click)="moveFunctionUp($index)"
+                  [disabled]="!canMoveFunctionUp($index)"
+                  [attr.aria-label]="'Move ' + functionLabel($index) + ' up'"
+                  title="Move up (Alt+ArrowUp)"
+                >
+                  <app-icon name="arrow-up" />
+                </button>
+                <button
+                  class="action-btn move-btn"
+                  (click)="moveFunctionDown($index)"
+                  [disabled]="!canMoveFunctionDown($index)"
+                  [attr.aria-label]="'Move ' + functionLabel($index) + ' down'"
+                  title="Move down (Alt+ArrowDown)"
+                >
+                  <app-icon name="arrow-down" />
+                </button>
+              </span>
+              @if (fn.mode === 'slider') {
+                <span class="action-btn action-slot" aria-hidden="true"></span>
+                <span class="action-btn action-slot" aria-hidden="true"></span>
+              } @else {
+                <button
+                  class="action-btn mode-btn"
+                  (click)="cycleMode($index)"
+                  [attr.aria-label]="
+                    'Cycle curve type for ' + functionLabel($index) + ', currently ' + fn.mode
+                  "
+                  [title]="'Curve type: ' + fn.mode"
+                >
+                  {{
+                    fn.mode === 'implicit'
+                      ? '='
+                      : fn.mode === 'explicit-y'
+                        ? 'x'
+                        : fn.mode === 'parametric'
+                          ? 't'
+                          : fn.mode === 'polar'
+                            ? 'r'
+                            : 'y'
+                  }}
+                </button>
+              }
+              @if (fn.mode !== 'slider' && derivatives()[$index]; as d) {
+                <button
+                  type="button"
+                  class="action-btn mode-btn deriv-btn"
+                  [class.active]="!!d.ast && !!fn.showDerivative"
+                  [attr.aria-pressed]="d.applicable ? !!d.ast && !!fn.showDerivative : null"
+                  [attr.aria-disabled]="d.applicable ? null : true"
+                  (click)="toggleDerivative($index)"
+                  [attr.aria-describedby]="
+                    !d.applicable && derivHintIndex() === $index ? 'deriv-hint-' + $index : null
+                  "
+                  [attr.aria-label]="
+                    d.applicable
+                      ? 'Plot derivative f′ of ' + functionLabel($index)
+                      : 'Derivative unavailable: ' + d.reason
+                  "
+                  [title]="d.applicable ? 'Plot f′ (dashed)' : d.reason"
+                >
+                  f′
+                </button>
+              }
+              @if (canShowValueTable(fn)) {
+                <button
+                  class="action-btn"
+                  (click)="toggleValueTable($index)"
+                  [class.active]="tableOpenIndex() === $index"
+                  [attr.aria-expanded]="tableOpenIndex() === $index"
+                  title="Table of values"
+                  [attr.aria-label]="'Table of values for ' + functionLabel($index)"
+                >
+                  <app-icon name="table" />
+                </button>
+              } @else {
+                <span class="action-btn action-slot" aria-hidden="true"></span>
+              }
+              <button
+                class="action-btn delete"
+                (click)="removeFunction($index)"
+                [attr.aria-label]="'Remove ' + functionLabel($index)"
+                title="Remove"
+              >
+                <app-icon name="trash" />
+              </button>
+            </div>
+          </div>
+          @if (paramSliders.sliders()[$index]; as spec) {
+            <app-param-slider
+              [spec]="spec"
+              (valueChange)="paramSliders.setSliderValue($index, $event)"
+              (boundsChange)="paramSliders.setSliderBounds($index, $event)"
+            />
+          }
+          @if (showError(fn, $index)) {
+            <p [id]="'fn-error-' + $index" role="alert" class="fn-error">
+              {{ fn.error }}
+            </p>
+          } @else if (fnIssues()[$index]?.length) {
+            <p role="status" aria-live="polite" class="fn-error">{{ fnIssues()[$index][0] }}</p>
+          } @else if (expHint(fn.raw); as hint) {
+            <p role="status" aria-live="polite" class="fn-error">{{ hint }}</p>
+          }
+          @if (paramSliders.missing()[$index]?.length) {
+            <div class="add-sliders">
+              @for (name of paramSliders.missing()[$index]; track name) {
+                <button
+                  type="button"
+                  class="add-slider-btn"
+                  [disabled]="sliderRowCount() >= MAX_SLIDER_ROWS"
+                  [title]="
+                    sliderRowCount() >= MAX_SLIDER_ROWS
+                      ? 'Limit of ' + MAX_SLIDER_ROWS + ' sliders reached'
+                      : 'Add a slider row for ' + name
+                  "
+                  (click)="paramSliders.addSlider(name)"
+                >
+                  add slider: {{ name }}
+                </button>
+              }
+            </div>
+          }
+          @if (!derivatives()[$index]?.applicable && derivHintIndex() === $index) {
+            <p [id]="'deriv-hint-' + $index" role="status" class="deriv-reason deriv-hint">
+              {{ derivatives()[$index]?.reason }}
+            </p>
+          }
+          @if (fn.showDerivative && fn.mode === 'explicit' && derivatives()[$index]; as d) {
+            <div class="deriv-line" [style.--dot-color]="canvasTheme.palette().curve(fn.color)">
+              @if (d.ast) {
+                <span class="deriv-name">f{{ $index + 1 }}′(x) =</span>
+                <app-math-renderer [ast]="d.ast" [fontSize]="13" />
+                @if (d.note) {
+                  <span class="deriv-note">{{ d.note }}</span>
+                }
+              } @else {
+                <span class="deriv-reason" role="status">{{ d.reason }}</span>
+              }
+            </div>
+          }
+          @if (tableOpenIndex() === $index && canShowValueTable(fn)) {
+            <app-value-table
+              [expr]="fn"
+              [index]="$index"
+              [angleUnit]="angleUnit()"
+              (close)="tableOpenIndex.set(null)"
+            />
+          }
+          @if (fn.mode === 'parametric') {
+            <div class="range-row">
+              <label class="range-field-inline">
+                t_min =
+                <app-math-input
+                  kind="limit"
+                  class="range-math"
+                  [value]="fn.tMin || '0'"
+                  label="t min"
+                  placeholder="0"
+                  [invalid]="!!paramRangeError(fn, 'tMin')"
+                  (valueChange)="updateParamRange($index, 'tMin', $event)"
+                />
+              </label>
+              <label class="range-field-inline">
+                t_max =
+                <app-math-input
+                  kind="limit"
+                  class="range-math"
+                  [value]="fn.tMax || turnText()"
+                  label="t max"
+                  [placeholder]="turnText()"
+                  [invalid]="!!paramRangeError(fn, 'tMax')"
+                  (valueChange)="updateParamRange($index, 'tMax', $event)"
+                />
+              </label>
+            </div>
+            @if (paramRangeError(fn, 'tMin') ?? paramRangeError(fn, 'tMax'); as msg) {
+              <p class="fn-error" role="alert">{{ msg }}</p>
+            }
+          }
+          @if (fn.mode === 'polar') {
+            <div class="range-row">
+              <label class="range-field-inline">
+                θ_min =
+                <app-math-input
+                  kind="limit"
+                  class="range-math"
+                  [value]="fn.thetaMin || '0'"
+                  label="Theta min"
+                  placeholder="0"
+                  [invalid]="!!paramRangeError(fn, 'thetaMin')"
+                  (valueChange)="updateParamRange($index, 'thetaMin', $event)"
+                />
+              </label>
+              <label class="range-field-inline">
+                θ_max =
+                <app-math-input
+                  kind="limit"
+                  class="range-math"
+                  [value]="fn.thetaMax || turnText()"
+                  label="Theta max"
+                  [placeholder]="turnText()"
+                  [invalid]="!!paramRangeError(fn, 'thetaMax')"
+                  (valueChange)="updateParamRange($index, 'thetaMax', $event)"
+                />
+              </label>
+            </div>
+            @if (paramRangeError(fn, 'thetaMin') ?? paramRangeError(fn, 'thetaMax'); as msg) {
+              <p class="fn-error" role="alert">{{ msg }}</p>
+            }
+          }
+        }
+      </div>
+
+      @if (allRowsEmpty()) {
+        <div class="add-sliders" role="group" aria-label="Examples">
+          @for (ex of EXAMPLES; track ex) {
+            <button type="button" class="add-slider-btn" (click)="tryExample(ex)">
+              try: {{ ex }}
+            </button>
+          }
+        </div>
+      }
+
+      <p class="sr-only" role="status" aria-live="polite">{{ moveAnnouncement() }}</p>
+
+      <button
+        class="add-expression-btn"
+        (click)="addFunction()"
+        [disabled]="curveRowCount() >= MAX_CURVE_ROWS"
+        [attr.aria-label]="
+          curveRowCount() >= MAX_CURVE_ROWS
+            ? 'Add expression, limit of ' + MAX_CURVE_ROWS + ' expressions reached'
+            : 'Add expression'
+        "
+        [title]="
+          curveRowCount() >= MAX_CURVE_ROWS
+            ? 'Limit of ' + MAX_CURVE_ROWS + ' expressions reached'
+            : 'Add expression'
+        "
+      >
+        <app-icon name="plus" />
+        <span>{{
+          curveRowCount() >= MAX_CURVE_ROWS
+            ? 'Limit of ' + MAX_CURVE_ROWS + ' reached'
+            : 'Add expression'
+        }}</span>
+      </button>
+
+      <div class="tool-tabs" role="group" aria-label="Graph tools" #toolTabs>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'none'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'none'"
+          (click)="selectTool('none')"
+        >
+          Graph
+        </button>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'integral'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'integral'"
+          (click)="selectTool('integral')"
+        >
+          Integral
+        </button>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'area'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'area'"
+          (click)="selectTool('area')"
+        >
+          Area
+        </button>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'solids'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'solids'"
+          (click)="selectTool('solids')"
+        >
+          Solids
+        </button>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'conics'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'conics'"
+          (click)="selectTool('conics')"
+        >
+          Conics
+        </button>
+        <button
+          type="button"
+          class="tool-tab"
+          [class.active]="uiLayout.activeTool() === 'calculus'"
+          [attr.aria-pressed]="uiLayout.activeTool() === 'calculus'"
+          (click)="selectTool('calculus')"
+        >
+          Calculus
+        </button>
+      </div>
+      @if (functions().some((f) => f.mode === 'explicit-y')) {
+        <p class="tool-note">x = g(y) rows aren't supported by the integral or area tools yet.</p>
+      }
+
+      @if (showConicAssistant()) {
+        <app-conic-assistant
+          (addGraph)="addConicToGraph($event)"
+          (close)="showConicAssistant.set(false)"
+        />
+      }
+
+      @if (calculusState.open()) {
+        <app-calculus-panel />
+      }
+
+      @if (activeIntegral()) {
+        <div class="range-section">
+          <div class="bounded-fn-selects" role="radiogroup" aria-label="Curve to integrate">
+            @for (fn of functions(); track fn.id ?? $index) {
+              @if (fn.mode !== 'slider') {
+                <label class="range-field multi-fn-toggle">
+                  <input
+                    type="radio"
+                    name="integral-curve"
+                    [checked]="activeIntegral()!.fnIndex === $index"
+                    [attr.aria-label]="'Integrate f' + ($index + 1)"
+                    (change)="setIntegralCurve($index)"
+                  />
+                  <span
+                    class="color-swatch"
+                    [style.background]="canvasTheme.palette().curve(fn.color)"
+                  ></span>
+                  f{{ $index + 1 }}
+                </label>
+              }
+            }
+          </div>
+          @if (integralNote(); as note) {
+            <p class="tool-note" role="status">{{ note }}</p>
+          }
+          <span class="range-label">Integral range</span>
+          <div class="range-inputs">
+            <label class="range-field">
+              a =
+              <app-math-input
+                kind="limit"
+                [value]="limitText('integralA', activeIntegral()!.a)"
+                label="Integral lower bound a"
+                placeholder="pi"
+                [invalid]="!!limitErrors()['integralA']"
+                [describedBy]="limitErrors()['integralA'] ? 'int-a-error' : null"
+                (valueChange)="updateIntegralA($event)"
+              />
+            </label>
+            <label class="range-field">
+              b =
+              <app-math-input
+                kind="limit"
+                [value]="limitText('integralB', activeIntegral()!.b)"
+                label="Integral upper bound b"
+                placeholder="e/2"
+                [invalid]="!!limitErrors()['integralB']"
+                [describedBy]="limitErrors()['integralB'] ? 'int-b-error' : null"
+                (valueChange)="updateIntegralB($event)"
+              />
+            </label>
+          </div>
+          @if (limitError('integralA'); as msg) {
+            <p id="int-a-error" class="fn-error" role="alert">{{ msg }}</p>
+          }
+          @if (limitError('integralB'); as msg) {
+            <p id="int-b-error" class="fn-error" role="alert">{{ msg }}</p>
+          }
+        </div>
+        @if (functions()[activeIntegral()!.fnIndex]?.mode !== 'polar') {
+          <app-integral-extras />
+        }
+      }
+
+      @if (showSolidTool()) {
+        <div class="range-section solid-view-section">
+          <div class="solid-view-toggle" role="group" aria-label="Solid view">
+            <button
+              type="button"
+              class="t-btn"
+              [class.active]="!show3DSolid()"
+              [attr.aria-pressed]="!show3DSolid()"
+              (click)="show3DSolid.set(false)"
+            >
+              2D cross-section
+            </button>
+            <button
+              type="button"
+              class="t-btn"
+              [class.active]="show3DSolid()"
+              [attr.aria-pressed]="show3DSolid()"
+              [disabled]="!hasSolidResult()"
+              [title]="
+                hasSolidResult()
+                  ? 'Show the solid in 3D'
+                  : 'Set a valid region first: the 3D view needs a solid'
+              "
+              (click)="show3DSolid.set(true)"
+            >
+              3D view
+            </button>
+          </div>
+        </div>
+        <app-solid-panel />
+        @if (areaHint(); as hint) {
+          <p class="tool-note" role="status">{{ hint }}</p>
+        }
+      }
+
+      @if (activeMultiArea()) {
+        <div class="range-section">
+          <span class="range-label">Area between curves</span>
+          @if (hasPolarRow()) {
+            <p class="tool-note" role="status">
+              Polar curves are not supported here. Use the Integral tab for ½∫ r² dθ.
+            </p>
+          }
+          <div class="bounded-fn-selects" role="group" aria-label="Curves for the area">
+            @for (fn of functions(); track $index) {
+              @if (fn.mode !== 'slider' && fn.mode !== 'polar') {
+                <label class="range-field multi-fn-toggle">
+                  <input
+                    type="checkbox"
+                    [checked]="activeMultiArea()!.functionIndices.includes($index)"
+                    [attr.aria-label]="'Include f' + ($index + 1) + ' in the area'"
+                    (change)="toggleMultiAreaFunction($index)"
+                  />
+                  <span
+                    class="color-swatch"
+                    [style.background]="canvasTheme.palette().curve(fn.color)"
+                  ></span>
+                  f{{ $index + 1 }}
+                </label>
+              }
+            }
+          </div>
+          <div class="range-inputs">
+            <label class="range-field">
+              a =
+              <app-math-input
+                kind="limit"
+                [value]="limitText('multiA', activeMultiArea()!.a)"
+                label="Area lower bound a"
+                placeholder="0"
+                [invalid]="!!limitErrors()['multiA']"
+                [describedBy]="limitErrors()['multiA'] ? 'multi-a-error' : null"
+                (valueChange)="updateMultiAreaA($event)"
+              />
+            </label>
+            <label class="range-field">
+              b =
+              <app-math-input
+                kind="limit"
+                [value]="limitText('multiB', activeMultiArea()!.b)"
+                label="Area upper bound b"
+                placeholder="2*pi"
+                [invalid]="!!limitErrors()['multiB']"
+                [describedBy]="limitErrors()['multiB'] ? 'multi-b-error' : null"
+                (valueChange)="updateMultiAreaB($event)"
+              />
+            </label>
+          </div>
+          @if (limitError('multiA'); as msg) {
+            <p id="multi-a-error" class="fn-error" role="alert">{{ msg }}</p>
+          }
+          @if (limitError('multiB'); as msg) {
+            <p id="multi-b-error" class="fn-error" role="alert">{{ msg }}</p>
+          }
+        </div>
+      }
+
+      <div class="evaluate-section">
+        <span class="eval-label">Evaluate at x =</span>
+        <app-math-input
+          kind="limit"
+          class="eval-math"
+          [value]="evalPoint()"
+          label="Evaluate at x"
+          placeholder="0"
+          [invalid]="!!evalPointError()"
+          (valueChange)="evalPoint.set($event)"
+        />
+        @if (evalPointError(); as msg) {
+          <p class="fn-error" role="alert">{{ msg }}</p>
+        }
+        @if (evalResults().length > 0) {
+          <div class="eval-results">
+            @for (r of evalResults(); track r.fnIndex) {
+              <span class="eval-row">
+                <span
+                  class="eval-dot"
+                  [style.background]="canvasTheme.palette().curve(r.color)"
+                ></span>
+                {{ r.label }} =
+                <span class="eval-value">{{ r.value }}</span>
+              </span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="live-region" aria-live="polite">
+        @if (results().length > 0) {
+          <div class="results-panel">
+            @for (r of results(); track r.label) {
+              <div class="result-row">
+                <span class="result-label">{{ r.label }}</span>
+                <span class="result-eq">=</span>
+                <span class="result-value">{{ r.approx ? '≈ ' : '' }}{{ r.value }}</span>
+                @if (r.error) {
+                  <span class="result-err">{{ r.error }}</span>
+                }
+              </div>
+              @for (note of r.notes ?? []; track $index) {
+                <p class="result-note">{{ note }}</p>
+              }
+            }
+          </div>
+        }
+      </div>
+
+      @if (areaBreakdown(); as bd) {
+        <details class="breakdown">
+          <summary>Regions and intersections</summary>
+          @if (bd.regions.length) {
+            <table class="breakdown-table">
+              <caption class="sr-only">
+                Area of each region
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Interval</th>
+                  <th scope="col">Top − bottom</th>
+                  <th scope="col">Area</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of bd.regions; track $index) {
+                  <tr>
+                    <td>{{ r.range }}</td>
+                    <td>{{ r.pair }}</td>
+                    <td>{{ r.area }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="tool-note">No regions in this interval.</p>
+          }
+          @if (bd.intersections.length) {
+            <ul class="breakdown-list" aria-label="Intersections">
+              @for (p of bd.intersections; track $index) {
+                <li>{{ p.pair }} at {{ p.point }}</li>
+              }
+            </ul>
+          }
+        </details>
+      }
+
+      @if (interactionState.pointsOfInterest().length > 0) {
+        <details class="breakdown">
+          <summary>Points of interest ({{ interactionState.pointsOfInterest().length }})</summary>
+          <ul class="breakdown-list" aria-label="Points of interest">
+            @for (p of interactionState.pointsOfInterest(); track $index) {
+              <li>
+                {{ p.label }}: ({{ fmt(p.x) }}, {{ fmt(p.y) }})
+                <button
+                  type="button"
+                  class="t-btn poi-pin"
+                  [attr.aria-pressed]="interactionState.isPinned(p)"
+                  (click)="interactionState.togglePin(p)"
+                  [attr.aria-label]="'Pin or unpin ' + p.label"
+                >
+                  Pin
+                </button>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+
+      @for (c of conicCards(); track c.index) {
+        <section class="conic-card" [attr.aria-label]="'Conic properties of f' + (c.index + 1)">
+          <h3 class="conic-card-title">
+            <span class="eval-dot" [style.background]="canvasTheme.palette().curve(c.color)"></span>
+            f{{ c.index + 1 }}
+          </h3>
+          <dl class="conic-card-list">
+            @for (l of c.lines; track l.label) {
+              <dt>{{ l.label }}</dt>
+              <dd>{{ l.value }}</dd>
+            }
+          </dl>
+        </section>
+      }
+    </div>
+  </aside>
+
   <div
     class="canvas-container"
-    [class.canvas-light]="canvasTheme.isLight()"
     tabindex="0"
     aria-label="Graphing calculator canvas. Use +/- to zoom, arrow keys to pan, R to reset, P to cycle points of interest, T to toggle the tangent line, N the normal line, Escape to clear pinned labels."
     aria-describedby="canvas-graph-description"
@@ -38,26 +879,26 @@
       </div>
     }
     <div class="canvas-controls">
+      <button class="canvas-ctrl-btn" (click)="zoomIn()" aria-label="Zoom in" title="Zoom in (+)">
+        <app-icon name="zoom-in" />
+      </button>
+      <button
+        class="canvas-ctrl-btn"
+        (click)="zoomOut()"
+        aria-label="Zoom out"
+        title="Zoom out (-)"
+      >
+        <app-icon name="zoom-out" />
+      </button>
+      <button
+        class="canvas-ctrl-btn"
+        (click)="resetView()"
+        aria-label="Reset view"
+        title="Reset view (R)"
+      >
+        <app-icon name="home" />
+      </button>
       @if (!show3DSolid()) {
-        <button class="canvas-ctrl-btn" (click)="zoomIn()" aria-label="Zoom in" title="Zoom in (+)">
-          <app-icon name="zoom-in" />
-        </button>
-        <button
-          class="canvas-ctrl-btn"
-          (click)="zoomOut()"
-          aria-label="Zoom out"
-          title="Zoom out (-)"
-        >
-          <app-icon name="zoom-out" />
-        </button>
-        <button
-          class="canvas-ctrl-btn"
-          (click)="resetView()"
-          aria-label="Reset view"
-          title="Reset view (R)"
-        >
-          <app-icon name="home" />
-        </button>
         <button
           class="canvas-ctrl-btn"
           [class.active]="gridMode() !== 'none'"
@@ -151,16 +992,6 @@
       }
       <button
         class="canvas-ctrl-btn canvas-ctrl-output"
-        [class.active]="canvasTheme.isLight()"
-        (click)="canvasTheme.toggle()"
-        [attr.aria-pressed]="canvasTheme.isLight()"
-        aria-label="Print colors"
-        title="Print colors: white background, dark ink"
-      >
-        <app-icon name="contrast" />
-      </button>
-      <button
-        class="canvas-ctrl-btn"
         (click)="exportPng()"
         aria-label="Download PNG"
         title="Download this view as PNG"
@@ -170,702 +1001,7 @@
     </div>
   </div>
 
-  <aside
-    class="panel"
-    [class.snap-peek]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'peek'"
-    [class.snap-half]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'half'"
-    [class.snap-full]="!uiLayout.dragging() && uiLayout.sheetSnap() === 'full'"
-    [style.height.px]="uiLayout.dragging() ? uiLayout.dragOffsetPx() : null"
-  >
-    <button
-      type="button"
-      class="panel-handle"
-      [attr.aria-expanded]="uiLayout.sheetSnap() !== 'peek'"
-      aria-label="Resize expressions panel"
-      (pointerdown)="onSheetHandlePointerDown($event)"
-      (click)="onSheetHandleClick()"
-    >
-      <span class="handle-bar"></span>
-    </button>
-
-    <div class="panel-header">
-      <a routerLink="/web-projects" class="back-link">Back</a>
-      <img src="favicon.svg" alt="1594·ADRS" class="panel-logo" width="16" height="16" />
-      <span class="header-title">Expressions</span>
-      <button
-        type="button"
-        class="header-help-btn"
-        #helpBtn
-        (click)="showHelp.set(true)"
-        aria-label="Open help"
-      >
-        <app-icon name="help" />
-      </button>
-    </div>
-
-    <div class="panel-scroll">
-      <div class="functions-list">
-        @for (fn of functions(); track fn.id ?? $index) {
-          <div
-            class="function-row"
-            [class.selected]="focusedInputIndex() === $index"
-            [attr.draggable]="rowDraggable()"
-            (pointerdown)="onRowPointerDown($event)"
-            (dragstart)="onDragStart($index, $event)"
-            (dragover)="onDragOver($index, $event)"
-            (drop)="onDrop($index, $event)"
-            (dragend)="onDragEnd()"
-          >
-            @if (fn.mode !== 'slider') {
-              <div class="fn-gutter">
-                <button
-                  type="button"
-                  class="visibility-dot"
-                  [class.visible]="fn.visible"
-                  [style.--dot-color]="fn.color"
-                  (click)="toggleVisibility($index)"
-                  [attr.aria-pressed]="fn.visible"
-                  [attr.aria-label]="(fn.visible ? 'Hide ' : 'Show ') + functionLabel($index)"
-                  [title]="(fn.visible ? 'Hide ' : 'Show ') + functionLabel($index)"
-                ></button>
-                <app-color-picker
-                  [color]="fn.color"
-                  [label]="'Change colour of f' + ($index + 1)"
-                  (colorChange)="updateColor($index, $event)"
-                />
-              </div>
-            } @else {
-              <div class="fn-gutter" aria-hidden="true"></div>
-            }
-            <div class="fn-expression">
-              <app-math-input
-                [inputId]="'fn-input-' + $index"
-                [value]="fn.raw"
-                [label]="'Function ' + ($index + 1) + ' expression'"
-                [invalid]="showError(fn, $index)"
-                [describedBy]="showError(fn, $index) ? 'fn-error-' + $index : null"
-                [placeholder]="
-                  fn.mode === 'implicit'
-                    ? 'x^2+y^2=1'
-                    : fn.mode === 'explicit-y'
-                      ? 'x=y^2'
-                      : fn.mode === 'parametric'
-                        ? 'cos(t),sin(t)'
-                        : fn.mode === 'polar'
-                          ? 'r=cos(3*theta)'
-                          : 'x^2, sin(x), x=y^2'
-                "
-                (valueChange)="updateExpression($index, $event)"
-                (issuesChange)="onMathIssues($index, $event)"
-                (focused)="onInputFocus($index)"
-                (blurred)="onInputBlur()"
-                (keyDown)="onFnInputKeyDown($index, $event)"
-              />
-            </div>
-            <div class="fn-actions">
-              <span class="move-stack">
-                <button
-                  class="action-btn move-btn"
-                  (click)="moveFunctionUp($index)"
-                  [disabled]="!canMoveFunctionUp($index)"
-                  [attr.aria-label]="'Move ' + functionLabel($index) + ' up'"
-                  title="Move up (Alt+ArrowUp)"
-                >
-                  <app-icon name="arrow-up" />
-                </button>
-                <button
-                  class="action-btn move-btn"
-                  (click)="moveFunctionDown($index)"
-                  [disabled]="!canMoveFunctionDown($index)"
-                  [attr.aria-label]="'Move ' + functionLabel($index) + ' down'"
-                  title="Move down (Alt+ArrowDown)"
-                >
-                  <app-icon name="arrow-down" />
-                </button>
-              </span>
-              @if (fn.mode !== 'slider') {
-                <button
-                  class="action-btn mode-btn"
-                  (click)="cycleMode($index)"
-                  [attr.aria-label]="
-                    'Cycle curve type for ' + functionLabel($index) + ', currently ' + fn.mode
-                  "
-                  [title]="'Curve type: ' + fn.mode"
-                >
-                  {{
-                    fn.mode === 'implicit'
-                      ? '='
-                      : fn.mode === 'explicit-y'
-                        ? 'x'
-                        : fn.mode === 'parametric'
-                          ? 't'
-                          : fn.mode === 'polar'
-                            ? 'r'
-                            : 'y'
-                  }}
-                </button>
-              }
-              @if (fn.mode !== 'slider' && derivatives()[$index]; as d) {
-                <button
-                  type="button"
-                  class="action-btn mode-btn deriv-btn"
-                  [class.active]="!!d.ast && !!fn.showDerivative"
-                  [attr.aria-pressed]="d.applicable ? !!d.ast && !!fn.showDerivative : null"
-                  [attr.aria-disabled]="d.applicable ? null : true"
-                  (click)="toggleDerivative($index)"
-                  [attr.aria-describedby]="
-                    !d.applicable && derivHintIndex() === $index ? 'deriv-hint-' + $index : null
-                  "
-                  [attr.aria-label]="
-                    d.applicable
-                      ? 'Plot derivative f′ of ' + functionLabel($index)
-                      : 'Derivative unavailable: ' + d.reason
-                  "
-                  [title]="d.applicable ? 'Plot f′ (dashed)' : d.reason"
-                >
-                  f′
-                </button>
-              }
-              @if (canShowValueTable(fn)) {
-                <button
-                  class="action-btn"
-                  (click)="toggleValueTable($index)"
-                  [class.active]="tableOpenIndex() === $index"
-                  [attr.aria-expanded]="tableOpenIndex() === $index"
-                  title="Table of values"
-                  [attr.aria-label]="'Table of values for ' + functionLabel($index)"
-                >
-                  <app-icon name="table" />
-                </button>
-              } @else {
-                <span class="action-btn action-slot" aria-hidden="true"></span>
-              }
-              <button
-                class="action-btn delete"
-                (click)="removeFunction($index)"
-                [attr.aria-label]="'Remove ' + functionLabel($index)"
-                title="Remove"
-              >
-                <app-icon name="trash" />
-              </button>
-            </div>
-          </div>
-          @if (paramSliders.sliders()[$index]; as spec) {
-            <app-param-slider
-              [spec]="spec"
-              (valueChange)="paramSliders.setSliderValue($index, $event)"
-              (boundsChange)="paramSliders.setSliderBounds($index, $event)"
-            />
-          }
-          @if (showError(fn, $index)) {
-            <p [id]="'fn-error-' + $index" role="alert" aria-live="polite" class="fn-error">
-              {{ fn.error }}
-            </p>
-          } @else if (fnIssues()[$index]?.length) {
-            <p role="status" aria-live="polite" class="fn-error">{{ fnIssues()[$index][0] }}</p>
-          } @else if (expHint(fn.raw); as hint) {
-            <p role="status" aria-live="polite" class="fn-error">{{ hint }}</p>
-          }
-          @if (paramSliders.missing()[$index]?.length) {
-            <div class="add-sliders">
-              @for (name of paramSliders.missing()[$index]; track name) {
-                <button
-                  type="button"
-                  class="add-slider-btn"
-                  [disabled]="sliderRowCount() >= MAX_SLIDER_ROWS"
-                  [title]="
-                    sliderRowCount() >= MAX_SLIDER_ROWS
-                      ? 'Limit of ' + MAX_SLIDER_ROWS + ' sliders reached'
-                      : 'Add a slider row for ' + name
-                  "
-                  (click)="paramSliders.addSlider(name)"
-                >
-                  add slider: {{ name }}
-                </button>
-              }
-            </div>
-          }
-          @if (!derivatives()[$index]?.applicable && derivHintIndex() === $index) {
-            <p [id]="'deriv-hint-' + $index" role="status" class="deriv-reason deriv-hint">
-              {{ derivatives()[$index]?.reason }}
-            </p>
-          }
-          @if (fn.showDerivative && fn.mode === 'explicit' && derivatives()[$index]; as d) {
-            <div class="deriv-line" [style.--dot-color]="fn.color">
-              @if (d.ast) {
-                <span class="deriv-name">f{{ $index + 1 }}′(x) =</span>
-                <app-math-renderer [ast]="d.ast" [fontSize]="13" />
-                @if (d.note) {
-                  <span class="deriv-note">{{ d.note }}</span>
-                }
-              } @else {
-                <span class="deriv-reason" role="status">{{ d.reason }}</span>
-              }
-            </div>
-          }
-          @if (tableOpenIndex() === $index && canShowValueTable(fn)) {
-            <app-value-table
-              [expr]="fn"
-              [index]="$index"
-              [angleUnit]="angleUnit()"
-              (close)="tableOpenIndex.set(null)"
-            />
-          }
-          @if (fn.mode === 'parametric') {
-            <div class="range-row">
-              <label class="range-field-inline">
-                t_min =
-                <app-math-input
-                  kind="limit"
-                  class="range-math"
-                  [value]="fn.tMin || '0'"
-                  label="t min"
-                  placeholder="0"
-                  (valueChange)="updateParamRange($index, 'tMin', $event)"
-                />
-              </label>
-              <label class="range-field-inline">
-                t_max =
-                <app-math-input
-                  kind="limit"
-                  class="range-math"
-                  [value]="fn.tMax || turnText()"
-                  label="t max"
-                  [placeholder]="turnText()"
-                  (valueChange)="updateParamRange($index, 'tMax', $event)"
-                />
-              </label>
-            </div>
-          }
-          @if (fn.mode === 'polar') {
-            <div class="range-row">
-              <label class="range-field-inline">
-                θ_min =
-                <app-math-input
-                  kind="limit"
-                  class="range-math"
-                  [value]="fn.thetaMin || '0'"
-                  label="Theta min"
-                  placeholder="0"
-                  (valueChange)="updateParamRange($index, 'thetaMin', $event)"
-                />
-              </label>
-              <label class="range-field-inline">
-                θ_max =
-                <app-math-input
-                  kind="limit"
-                  class="range-math"
-                  [value]="fn.thetaMax || turnText()"
-                  label="Theta max"
-                  [placeholder]="turnText()"
-                  (valueChange)="updateParamRange($index, 'thetaMax', $event)"
-                />
-              </label>
-            </div>
-          }
-        }
-      </div>
-
-      @if (allRowsEmpty()) {
-        <div class="add-sliders" role="group" aria-label="Examples">
-          @for (ex of EXAMPLES; track ex) {
-            <button type="button" class="add-slider-btn" (click)="tryExample(ex)">
-              try: {{ ex }}
-            </button>
-          }
-        </div>
-      }
-
-      <p class="sr-only" role="status" aria-live="polite">{{ moveAnnouncement() }}</p>
-
-      <button
-        class="add-expression-btn"
-        (click)="addFunction()"
-        [disabled]="curveRowCount() >= MAX_CURVE_ROWS"
-        [attr.aria-label]="
-          curveRowCount() >= MAX_CURVE_ROWS
-            ? 'Add expression, limit of ' + MAX_CURVE_ROWS + ' expressions reached'
-            : 'Add expression'
-        "
-        [title]="
-          curveRowCount() >= MAX_CURVE_ROWS
-            ? 'Limit of ' + MAX_CURVE_ROWS + ' expressions reached'
-            : 'Add expression'
-        "
-      >
-        <app-icon name="plus" />
-        <span>{{
-          curveRowCount() >= MAX_CURVE_ROWS
-            ? 'Limit of ' + MAX_CURVE_ROWS + ' reached'
-            : 'Add expression'
-        }}</span>
-      </button>
-
-      <div class="tool-tabs" role="group" aria-label="Graph tools">
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'none'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'none'"
-          (click)="selectTool('none')"
-        >
-          Graph
-        </button>
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'integral'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'integral'"
-          (click)="selectTool('integral')"
-        >
-          Integral
-        </button>
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'area'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'area'"
-          (click)="selectTool('area')"
-        >
-          Area
-        </button>
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'solids'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'solids'"
-          (click)="selectTool('solids')"
-        >
-          Solids
-        </button>
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'conics'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'conics'"
-          (click)="selectTool('conics')"
-        >
-          Conics
-        </button>
-        <button
-          type="button"
-          class="tool-tab"
-          [class.active]="uiLayout.activeTool() === 'calculus'"
-          [attr.aria-pressed]="uiLayout.activeTool() === 'calculus'"
-          (click)="selectTool('calculus')"
-        >
-          Calculus
-        </button>
-      </div>
-      @if (functions().some((f) => f.mode === 'explicit-y')) {
-        <p class="tool-note">x = g(y) rows aren't supported by the integral or area tools yet.</p>
-      }
-
-      @if (showConicAssistant()) {
-        <app-conic-assistant
-          (addGraph)="addConicToGraph($event)"
-          (close)="showConicAssistant.set(false)"
-        />
-      }
-
-      @if (calculusState.open()) {
-        <app-calculus-panel />
-      }
-
-      @if (activeIntegral()) {
-        <div class="range-section">
-          <div class="bounded-fn-selects" role="radiogroup" aria-label="Curve to integrate">
-            @for (fn of functions(); track fn.id ?? $index) {
-              @if (fn.mode !== 'slider') {
-                <label class="range-field multi-fn-toggle">
-                  <input
-                    type="radio"
-                    name="integral-curve"
-                    [checked]="activeIntegral()!.fnIndex === $index"
-                    [attr.aria-label]="'Integrate f' + ($index + 1)"
-                    (change)="setIntegralCurve($index)"
-                  />
-                  <span class="color-swatch" [style.background]="fn.color"></span>
-                  f{{ $index + 1 }}
-                </label>
-              }
-            }
-          </div>
-          @if (integralNote(); as note) {
-            <p class="tool-note" role="status">{{ note }}</p>
-          }
-          <span class="range-label">Integral range</span>
-          <div class="range-inputs">
-            <label class="range-field">
-              a =
-              <app-math-input
-                kind="limit"
-                [value]="limitText('integralA', activeIntegral()!.a)"
-                label="Integral lower bound a"
-                placeholder="pi"
-                [invalid]="!!limitErrors()['integralA']"
-                [describedBy]="limitErrors()['integralA'] ? 'int-a-error' : null"
-                (valueChange)="updateIntegralA($event)"
-              />
-            </label>
-            <label class="range-field">
-              b =
-              <app-math-input
-                kind="limit"
-                [value]="limitText('integralB', activeIntegral()!.b)"
-                label="Integral upper bound b"
-                placeholder="e/2"
-                [invalid]="!!limitErrors()['integralB']"
-                [describedBy]="limitErrors()['integralB'] ? 'int-b-error' : null"
-                (valueChange)="updateIntegralB($event)"
-              />
-            </label>
-          </div>
-          @if (limitError('integralA'); as msg) {
-            <p id="int-a-error" class="fn-error" role="alert">{{ msg }}</p>
-          }
-          @if (limitError('integralB'); as msg) {
-            <p id="int-b-error" class="fn-error" role="alert">{{ msg }}</p>
-          }
-        </div>
-        @if (functions()[activeIntegral()!.fnIndex]?.mode !== 'polar') {
-          <app-integral-extras />
-        }
-      }
-
-      @if (showSolidTool()) {
-        <app-solid-panel />
-        <div class="range-section">
-          <div class="solid-view-toggle">
-            <button
-              type="button"
-              class="t-btn"
-              [class.active]="!show3DSolid()"
-              [attr.aria-pressed]="!show3DSolid()"
-              (click)="show3DSolid.set(false)"
-            >
-              2D cross-section
-            </button>
-            <button
-              type="button"
-              class="t-btn"
-              [class.active]="show3DSolid()"
-              [attr.aria-pressed]="show3DSolid()"
-              [disabled]="!hasSolidResult()"
-              (click)="show3DSolid.set(true)"
-            >
-              3D view
-            </button>
-          </div>
-          @if (areaHint(); as hint) {
-            <p class="tool-note" role="status">{{ hint }}</p>
-          }
-        </div>
-      }
-
-      @if (activeMultiArea()) {
-        <div class="range-section">
-          <span class="range-label">Area between curves</span>
-          @if (hasPolarRow()) {
-            <p class="tool-note" role="status">
-              Polar curves are not supported here. Use the Integral tab for ½∫ r² dθ.
-            </p>
-          }
-          <div class="bounded-fn-selects" role="group" aria-label="Curves for the area">
-            @for (fn of functions(); track $index) {
-              @if (fn.mode !== 'slider' && fn.mode !== 'polar') {
-                <label class="range-field multi-fn-toggle">
-                  <input
-                    type="checkbox"
-                    [checked]="activeMultiArea()!.functionIndices.includes($index)"
-                    [attr.aria-label]="'Include f' + ($index + 1) + ' in the area'"
-                    (change)="toggleMultiAreaFunction($index)"
-                  />
-                  <span class="color-swatch" [style.background]="fn.color"></span>
-                  f{{ $index + 1 }}
-                </label>
-              }
-            }
-          </div>
-          <div class="range-inputs">
-            <label class="range-field">
-              a =
-              <app-math-input
-                kind="limit"
-                [value]="limitText('multiA', activeMultiArea()!.a)"
-                label="Area lower bound a"
-                placeholder="0"
-                [invalid]="!!limitErrors()['multiA']"
-                [describedBy]="limitErrors()['multiA'] ? 'multi-a-error' : null"
-                (valueChange)="updateMultiAreaA($event)"
-              />
-            </label>
-            <label class="range-field">
-              b =
-              <app-math-input
-                kind="limit"
-                [value]="limitText('multiB', activeMultiArea()!.b)"
-                label="Area upper bound b"
-                placeholder="2*pi"
-                [invalid]="!!limitErrors()['multiB']"
-                [describedBy]="limitErrors()['multiB'] ? 'multi-b-error' : null"
-                (valueChange)="updateMultiAreaB($event)"
-              />
-            </label>
-          </div>
-          @if (limitError('multiA'); as msg) {
-            <p id="multi-a-error" class="fn-error" role="alert">{{ msg }}</p>
-          }
-          @if (limitError('multiB'); as msg) {
-            <p id="multi-b-error" class="fn-error" role="alert">{{ msg }}</p>
-          }
-        </div>
-      }
-
-      <div class="evaluate-section">
-        <span class="eval-label">Evaluate at x =</span>
-        <app-math-input
-          kind="limit"
-          class="eval-math"
-          [value]="evalPoint()"
-          label="Evaluate at x"
-          placeholder="0"
-          (valueChange)="evalPoint.set($event)"
-        />
-        @if (evalResults().length > 0) {
-          <div class="eval-results">
-            @for (r of evalResults(); track r.fnIndex) {
-              <span class="eval-row">
-                <span class="eval-dot" [style.background]="r.color"></span>
-                f{{ r.fnIndex + 1 }}({{ evalPoint() }}) =
-                <span class="eval-value">{{ r.value }}</span>
-              </span>
-            }
-          </div>
-        }
-      </div>
-
-      <div class="live-region" aria-live="polite">
-        @if (results().length > 0) {
-          <div class="results-panel">
-            @for (r of results(); track r.label) {
-              <div class="result-row">
-                <span class="result-label">{{ r.label }}</span>
-                <span class="result-eq">=</span>
-                <span class="result-value">{{ r.approx ? '≈ ' : '' }}{{ r.value }}</span>
-                @if (r.error) {
-                  <span class="result-err">{{ r.error }}</span>
-                }
-              </div>
-              @for (note of r.notes ?? []; track $index) {
-                <p class="result-note">{{ note }}</p>
-              }
-            }
-          </div>
-        }
-      </div>
-
-      @if (areaBreakdown(); as bd) {
-        <details class="breakdown">
-          <summary>Regions and intersections</summary>
-          @if (bd.regions.length) {
-            <table class="breakdown-table">
-              <caption class="sr-only">
-                Area of each region
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Interval</th>
-                  <th scope="col">Top − bottom</th>
-                  <th scope="col">Area</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of bd.regions; track $index) {
-                  <tr>
-                    <td>{{ r.range }}</td>
-                    <td>{{ r.pair }}</td>
-                    <td>{{ r.area }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p class="tool-note">No regions in this interval.</p>
-          }
-          @if (bd.intersections.length) {
-            <ul class="breakdown-list" aria-label="Intersections">
-              @for (p of bd.intersections; track $index) {
-                <li>{{ p.pair }} at {{ p.point }}</li>
-              }
-            </ul>
-          }
-        </details>
-      }
-
-      @if (interactionState.pointsOfInterest().length > 0) {
-        <details class="breakdown">
-          <summary>Points of interest ({{ interactionState.pointsOfInterest().length }})</summary>
-          <ul class="breakdown-list" aria-label="Points of interest">
-            @for (p of interactionState.pointsOfInterest(); track $index) {
-              <li>
-                {{ p.label }}: ({{ fmt(p.x) }}, {{ fmt(p.y) }})
-                <button
-                  type="button"
-                  class="t-btn poi-pin"
-                  [attr.aria-pressed]="interactionState.isPinned(p)"
-                  (click)="interactionState.togglePin(p)"
-                  [attr.aria-label]="'Pin or unpin ' + p.label"
-                >
-                  Pin
-                </button>
-              </li>
-            }
-          </ul>
-        </details>
-      }
-
-      @for (c of conicCards(); track c.index) {
-        <section class="conic-card" [attr.aria-label]="'Conic properties of f' + (c.index + 1)">
-          <h3 class="conic-card-title">
-            <span class="eval-dot" [style.background]="c.color"></span>
-            f{{ c.index + 1 }}
-          </h3>
-          <dl class="conic-card-list">
-            @for (l of c.lines; track l.label) {
-              <dt>{{ l.label }}</dt>
-              <dd>{{ l.value }}</dd>
-            }
-          </dl>
-        </section>
-      }
-
-      <div class="panel-footer">
-        <button class="t-btn" (click)="toggleAngleUnit()">Angle: {{ angleUnit() }}</button>
-        <button
-          class="t-btn"
-          (click)="toggleKeyboard()"
-          [class.active]="showKeyboard()"
-          [attr.aria-pressed]="showKeyboard()"
-        >
-          Math keyboard
-        </button>
-        <button class="t-btn" (click)="share()">Share</button>
-        <button class="t-btn" [disabled]="!history.canUndo()" (click)="undo()">Undo</button>
-        <button class="t-btn" [disabled]="!history.canRedo()" (click)="redo()">Redo</button>
-      </div>
-      <p class="share-notice" role="status" aria-live="polite">{{ shareNotice() }}</p>
-      @if (shareFallbackUrl(); as url) {
-        <input
-          type="text"
-          readonly
-          [value]="url"
-          aria-label="Share link"
-          (focus)="$any($event.target).select()"
-        />
-      }
-    </div>
-  </aside>
+  <p class="share-notice" role="status" aria-live="polite">{{ shareNotice() }}</p>
 </div>
 
 @if (showHelp()) {

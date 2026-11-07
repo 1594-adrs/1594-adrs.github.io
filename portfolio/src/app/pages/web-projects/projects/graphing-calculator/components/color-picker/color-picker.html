@@ -2,7 +2,7 @@
   <button
     type="button"
     class="color-swatch-btn"
-    [style.--swatch-color]="color()"
+    [style.--swatch-color]="shown(color())"
     (click)="toggle()"
     [attr.aria-expanded]="open()"
     [attr.aria-label]="label()"
@@ -17,7 +17,7 @@
           <button
             type="button"
             class="color-preset"
-            [style.background]="preset"
+            [style.background]="shown(preset)"
             [class.selected]="preset === color()"
             [attr.aria-pressed]="preset === color()"
             (click)="choose(preset)"

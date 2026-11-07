@@ -11,8 +11,8 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--color-border);
+  background: var(--color-surface-fill);
+  border: 1px solid var(--color-border-control);
   border-radius: 4px;
   color: var(--color-text);
   font-family: var(--font-family);
@@ -29,8 +29,8 @@
 }
 
 .fb::placeholder {
-  color: var(--color-text-muted);
-  opacity: 0.6;
+  color: var(--color-text-subtle);
+  opacity: 1;
 }
 
 .mf {
@@ -45,8 +45,8 @@
   --selection-background-color: var(--color-glow-20);
   --selection-color: var(--color-text);
   --text-font-family: var(--font-family);
-  --placeholder-color: var(--color-text-muted);
-  --placeholder-opacity: 0.6;
+  --placeholder-color: var(--color-text-subtle);
+  --placeholder-opacity: 1;
   --contains-highlight-background-color: transparent;
   --smart-fence-color: currentcolor;
   --smart-fence-opacity: 1;
@@ -55,21 +55,16 @@
 
 .fb:hover,
 .mf:hover {
-  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--color-text-muted);
 }
 
 .fb:focus,
 .mf:focus-within {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-glow-20);
 }
 
-.mf:focus,
+.fb:focus-visible,
 .mf:focus-within {
-  outline: none;
-}
-
-.fb:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
@@ -82,10 +77,10 @@
 .fb.invalid:focus,
 .mf.invalid:focus-within {
   border-color: var(--color-corruption);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-corruption) 30%, transparent);
 }
 
-.fb.invalid:focus-visible {
+.fb.invalid:focus-visible,
+.mf.invalid:focus-within {
   outline-color: var(--color-corruption);
 }
 
