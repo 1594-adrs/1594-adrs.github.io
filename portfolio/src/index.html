@@ -57,6 +57,61 @@
       escapeBadHash();
       addEventListener('popstate', escapeBadHash);
       addEventListener('hashchange', escapeBadHash);
+      // Boot loader: first plain home visit of the session. Timing counts from its first paint and
+      // never waits on the bundle for long; app-loading-screen only reports when the app is stable.
+      if (
+        location.pathname === '/' &&
+        !location.hash &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        try {
+          if (sessionStorage.getItem('loading-screen-shown') !== '1') {
+            sessionStorage.setItem('loading-screen-shown', '1');
+            const root = document.documentElement;
+            const skip = ['pointerdown', 'keydown', 'wheel'];
+            let ready = false;
+            let minShown = false;
+            let leaving = false;
+            const leave = () => {
+              if (leaving) return;
+              leaving = true;
+              skip.forEach((t) => removeEventListener(t, leave, true));
+              const el = document.getElementById('boot-loader');
+              el?.classList.add('is-leaving');
+              setTimeout(
+                () => {
+                  root.classList.remove('boot-loading');
+                  el?.remove();
+                },
+                el ? 400 : 0,
+              );
+            };
+            root.classList.add('boot-loading');
+            skip.forEach((t) => addEventListener(t, leave, { capture: true, passive: true }));
+            document.addEventListener('boot-loader-ready', () => {
+              ready = true;
+              if (minShown) leave();
+            });
+            let painted = false;
+            const onPaint = () => {
+              if (painted) return;
+              painted = true;
+              document.getElementById('boot-loader')?.classList.add('is-filling');
+              setTimeout(() => {
+                minShown = true;
+                if (ready) leave();
+              }, 600);
+              setTimeout(leave, 1200);
+            };
+            // Chrome runs requestAnimationFrame before the first paint, so it can't mark that moment.
+            try {
+              new PerformanceObserver(onPaint).observe({ type: 'paint', buffered: true });
+            } catch (e) {}
+            addEventListener('load', onPaint);
+            setTimeout(leave, 4500);
+          }
+        } catch (e) {}
+      }
       // Calculator theme before first paint (same key and rule as theme.state.ts).
       if (location.pathname.startsWith('/web-projects/calculator')) {
         let t = null;
@@ -71,6 +126,93 @@
               : 'light';
       }
     </script>
+    <style>
+      .boot-loader {
+        display: none;
+      }
+      html.boot-loading .boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-loading);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.5rem;
+        background:
+          repeating-linear-gradient(0deg, transparent 0 1px, rgba(0, 0, 0, 0.12) 1px 2px),
+          var(--color-bg-dark);
+        color: var(--color-primary);
+        font-family: var(--font-family-display);
+        text-shadow: 0 0 8px var(--color-glow);
+        transform-origin: 50% 45%;
+        transition:
+          opacity 0.4s ease-in,
+          transform 0.4s cubic-bezier(0.55, 0, 1, 0.45),
+          filter 0.4s ease-in;
+        animation: bootLoaderAutoHide 0.4s ease-in 4s forwards;
+      }
+      html.boot-loading .boot-loader.is-leaving {
+        opacity: 0;
+        transform: scale(1.08);
+        filter: blur(12px);
+        pointer-events: none;
+      }
+      .boot-loader-line {
+        margin: 0;
+        font-size: clamp(1.25rem, 6vw, var(--font-size-2xl));
+        letter-spacing: var(--letter-spacing-wide);
+        text-transform: uppercase;
+        white-space: nowrap;
+        animation: glitchFlicker 2s infinite;
+      }
+      .boot-loader-line::before,
+      .boot-loader-line::after {
+        color: var(--color-text-muted);
+        text-shadow: none;
+      }
+      .boot-loader-line::before {
+        content: '[ ';
+      }
+      .boot-loader-line::after {
+        content: ' ]';
+      }
+      .boot-loader-text::before {
+        content: 'Initializing';
+      }
+      .boot-loader-dots::before,
+      .boot-loader-cursor::before {
+        animation: blink 1s step-end infinite;
+      }
+      .boot-loader-dots::before {
+        content: '...';
+      }
+      .boot-loader-cursor::before {
+        content: '_';
+      }
+      .boot-loader-bar {
+        width: 200px;
+        height: 3px;
+        overflow: hidden;
+        background: var(--color-border);
+      }
+      .boot-loader-fill {
+        height: 100%;
+        background: var(--color-primary);
+        box-shadow: 0 0 8px var(--color-glow);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform 0.55s ease-out;
+      }
+      .boot-loader.is-filling .boot-loader-fill {
+        transform: none;
+      }
+      @media print {
+        .boot-loader {
+          display: none !important;
+        }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -147,6 +289,13 @@
     </script>
   </head>
   <body>
+    <div id="boot-loader" class="boot-loader" aria-hidden="true">
+      <p class="boot-loader-line">
+        <span class="boot-loader-text"></span><span class="boot-loader-dots"></span>
+      </p>
+      <div class="boot-loader-bar"><div class="boot-loader-fill"></div></div>
+      <span class="boot-loader-cursor"></span>
+    </div>
     <!-- <base href="/"> would turn a plain #fragment into a full navigation to / on sub-routes -->
     <a
       href="#main-content"
