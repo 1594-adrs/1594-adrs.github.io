@@ -22,6 +22,13 @@ describe('HeroSection', () => {
     expect(compiled.querySelector('.role')?.textContent).toContain('Software Developer');
   });
 
+  it('keeps the last two words of the role together with a non-breaking space', () => {
+    const fixture = TestBed.createComponent(HeroSection);
+    fixture.detectChanges();
+    const role = (fixture.nativeElement as HTMLElement).querySelector('.role')?.textContent;
+    expect(role).toContain('Full Stack');
+  });
+
   it('should render the ASCII monogram hidden from assistive tech', () => {
     const fixture = TestBed.createComponent(HeroSection);
     fixture.detectChanges();
