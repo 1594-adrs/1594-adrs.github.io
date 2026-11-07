@@ -10,6 +10,8 @@ const MIN_STEPS = 40;
 const MAX_STEPS = 400;
 /** Idle cells wider than IDLE_CELL_PX are split this many times at most, only where the contour crosses. */
 const MAX_REFINE = 4;
+/** Above this many sub-grid evaluations the contour is denser than the pixels, so refining only costs time. */
+const MAX_REFINE_EVALS = 250_000;
 
 /** NaN where the curve does not exist (outside a `{cond}` domain, sqrt of a negative, …). */
 export function evalImplicit(fn: (x: number, y: number) => number, x: number, y: number): number {
@@ -49,8 +51,16 @@ const CASE_EDGES: readonly (readonly number[])[] = [
   [],
 ];
 
+/** Crossing points in world space plus the id of the fine-grid edge each one lies on (used to chain them). */
+interface Crossings {
+  pts: number[];
+  ids: number[];
+  nx: number;
+  hEdges: number;
+}
+
 function pushCrossing(
-  out: number[],
+  out: Crossings,
   edge: number,
   tl: number,
   tr: number,
@@ -60,24 +70,31 @@ function pushCrossing(
   y0: number,
   x1: number,
   y1: number,
+  fr: number,
+  fc: number,
 ): void {
+  const { pts, ids, nx, hEdges } = out;
   switch (edge) {
     case T:
-      out.push(x0 + (tl / (tl - tr)) * (x1 - x0), y0);
+      pts.push(x0 + (tl / (tl - tr)) * (x1 - x0), y0);
+      ids.push(fr * nx + fc);
       break;
     case R:
-      out.push(x1, y0 + (tr / (tr - br)) * (y1 - y0));
+      pts.push(x1, y0 + (tr / (tr - br)) * (y1 - y0));
+      ids.push(hEdges + fr * (nx + 1) + fc + 1);
       break;
     case B:
-      out.push(x0 + (bl / (bl - br)) * (x1 - x0), y1);
+      pts.push(x0 + (bl / (bl - br)) * (x1 - x0), y1);
+      ids.push((fr + 1) * nx + fc);
       break;
     default:
-      out.push(x0, y0 + (tl / (tl - bl)) * (y1 - y0));
+      pts.push(x0, y0 + (tl / (tl - bl)) * (y1 - y0));
+      ids.push(hEdges + fr * (nx + 1) + fc);
   }
 }
 
 function emitCell(
-  out: number[],
+  out: Crossings,
   tl: number,
   tr: number,
   br: number,
@@ -86,11 +103,65 @@ function emitCell(
   y0: number,
   x1: number,
   y1: number,
+  fr: number,
+  fc: number,
 ): void {
   let c = (tl >= 0 ? 8 : 0) | (tr >= 0 ? 4 : 0) | (br >= 0 ? 2 : 0) | (bl >= 0 ? 1 : 0);
   // Saddle: the sign of the bilinear interpolant at its saddle point picks the connected diagonal.
   if ((c === 5 || c === 10) && (tl * br - tr * bl) / (tl + br - tr - bl) < 0) c = 15 - c;
-  for (const e of CASE_EDGES[c]) pushCrossing(out, e, tl, tr, br, bl, x0, y0, x1, y1);
+  for (const e of CASE_EDGES[c]) pushCrossing(out, e, tl, tr, br, bl, x0, y0, x1, y1, fr, fc);
+}
+
+/**
+ * Joins the segments (endpoint pairs) into polylines through their shared edge ids and
+ * returns screen points with a NaN pair between polylines: one subpath per contour piece
+ * strokes ~20x faster than one per segment and lets a dash pattern run along the curve.
+ */
+function chainSegments(
+  c: Crossings,
+  toScreen: (x: number, y: number) => [number, number],
+): Float64Array {
+  const { pts, ids } = c;
+  const n = ids.length;
+  const partner = new Int32Array(n).fill(-1);
+  const firstAt = new Map<number, number>();
+  for (let e = 0; e < n; e++) {
+    const o = firstAt.get(ids[e]);
+    if (o === undefined) firstAt.set(ids[e], e);
+    else {
+      partner[e] = o;
+      partner[o] = e;
+    }
+  }
+  const out: number[] = [];
+  const push = (e: number) => {
+    const [sx, sy] = toScreen(pts[2 * e], pts[2 * e + 1]);
+    out.push(sx, sy);
+  };
+  const done = new Uint8Array(n >> 1);
+  for (let s = 0; s < n >> 1; s++) {
+    if (done[s]) continue;
+    let start = 2 * s;
+    for (;;) {
+      const p = partner[start];
+      if (p < 0) break;
+      if (p >> 1 === s) {
+        start = 2 * s;
+        break;
+      }
+      start = p ^ 1;
+    }
+    if (out.length) out.push(NaN, NaN);
+    push(start);
+    let e = start;
+    while (!done[e >> 1]) {
+      done[e >> 1] = 1;
+      push(e ^ 1);
+      e = partner[e ^ 1];
+      if (e < 0) break;
+    }
+  }
+  return Float64Array.from(out);
 }
 
 /** A sign change whose magnitudes grow towards it from both sides is a pole, not a zero. */
@@ -100,10 +171,9 @@ function isPole(outerA: number, a: number, b: number, outerB: number): boolean {
 
 interface ContourCacheEntry {
   key: string;
-  /** Screen-space segments, 4 numbers per segment: x0, y0, x1, y1. */
-  segments: Float64Array;
-  segmentCount: number;
-  /** Lazily built stroke path for `segments` (absent where Path2D is unavailable). */
+  /** Screen-space polylines as x, y pairs, separated by a NaN pair. */
+  points: Float64Array;
+  /** Lazily built stroke path for `points` (absent where Path2D is unavailable). */
   path?: Path2D;
 }
 
@@ -113,7 +183,7 @@ interface ContourCacheEntry {
 // no pan/zoom — reuses the previous contour instead of re-running marching squares.
 const contourCache = new WeakMap<object, ContourCacheEntry>();
 
-function computeContourSegments(
+function computeContour(
   viewport: Viewport,
   fn: (x: number, y: number) => number,
   stepsX: number,
@@ -138,10 +208,8 @@ function computeContourSegments(
 
   const at = (row: number, col: number): number =>
     row < 0 || row >= rows || col < 0 || col >= cols ? NaN : val[row * cols + col];
-  const subVal = new Float64Array((sub + 1) * (sub + 1));
-  // World-space segment endpoints, converted to screen space once the sweep is done.
-  const world: number[] = [];
 
+  const crossing: number[] = [];
   for (let row = 0; row < stepsY; row++) {
     const base = row * cols;
     const baseNext = base + cols;
@@ -161,48 +229,70 @@ function computeContourSegments(
       ) {
         continue;
       }
+      crossing.push(row * stepsX + col);
+    }
+  }
+  if (crossing.length * (sub + 1) * (sub + 1) > MAX_REFINE_EVALS) sub = 1;
 
-      const wx0 = viewport.xMin + col * dx;
-      const wy0 = viewport.yMax - row * dy;
-      if (sub === 1) {
-        emitCell(world, tl, tr, br, bl, wx0, wy0, wx0 + dx, wy0 - dy);
-        continue;
+  const nx = stepsX * sub;
+  const out: Crossings = { pts: [], ids: [], nx, hEdges: (stepsY * sub + 1) * nx };
+  const subVal = new Float64Array((sub + 1) * (sub + 1));
+  const xAt = (c: number) => viewport.xMin + c * dx;
+  const yAt = (r: number) => viewport.yMax - r * dy;
+
+  for (const cell of crossing) {
+    const row = Math.floor(cell / stepsX);
+    const col = cell - row * stepsX;
+    if (sub === 1) {
+      const base = row * cols + col;
+      emitCell(
+        out,
+        val[base],
+        val[base + 1],
+        val[base + cols + 1],
+        val[base + cols],
+        xAt(col),
+        yAt(row),
+        xAt(col + 1),
+        yAt(row + 1),
+        row,
+        col,
+      );
+      continue;
+    }
+    // Sub-grid points are written as (col + i/sub) so cells sharing an edge sample it identically.
+    for (let j = 0; j <= sub; j++) {
+      const wy = yAt(row + j / sub);
+      for (let i = 0; i <= sub; i++) {
+        subVal[j * (sub + 1) + i] = evalImplicit(fn, xAt(col + i / sub), wy);
       }
-      // Sub-grid points are written as (col + i/sub) so cells sharing an edge sample it identically.
-      for (let j = 0; j <= sub; j++) {
-        const wy = viewport.yMax - (row + j / sub) * dy;
-        for (let i = 0; i <= sub; i++) {
-          subVal[j * (sub + 1) + i] = evalImplicit(fn, viewport.xMin + (col + i / sub) * dx, wy);
-        }
-      }
-      for (let j = 0; j < sub; j++) {
-        const sy0 = viewport.yMax - (row + j / sub) * dy;
-        const sy1 = viewport.yMax - (row + (j + 1) / sub) * dy;
-        for (let i = 0; i < sub; i++) {
-          const k = j * (sub + 1) + i;
-          const stl = subVal[k];
-          const str = subVal[k + 1];
-          const sbr = subVal[k + sub + 2];
-          const sbl = subVal[k + sub + 1];
-          if (Number.isNaN(stl + str + sbr + sbl)) continue;
-          const sx0 = viewport.xMin + (col + i / sub) * dx;
-          const sx1 = viewport.xMin + (col + (i + 1) / sub) * dx;
-          emitCell(world, stl, str, sbr, sbl, sx0, sy0, sx1, sy1);
-        }
+    }
+    for (let j = 0; j < sub; j++) {
+      for (let i = 0; i < sub; i++) {
+        const k = j * (sub + 1) + i;
+        const stl = subVal[k];
+        const str = subVal[k + 1];
+        const sbr = subVal[k + sub + 2];
+        const sbl = subVal[k + sub + 1];
+        if (Number.isNaN(stl + str + sbr + sbl)) continue;
+        emitCell(
+          out,
+          stl,
+          str,
+          sbr,
+          sbl,
+          xAt(col + i / sub),
+          yAt(row + j / sub),
+          xAt(col + (i + 1) / sub),
+          yAt(row + (j + 1) / sub),
+          row * sub + j,
+          col * sub + i,
+        );
       }
     }
   }
 
-  const screen = new Float64Array(world.length);
-  for (let i = 0; i < world.length; i += 4) {
-    const [sa, sb] = viewport.worldToScreen(world[i], world[i + 1], width, height);
-    const [sc, sd] = viewport.worldToScreen(world[i + 2], world[i + 3], width, height);
-    screen[i] = sa;
-    screen[i + 1] = sb;
-    screen[i + 2] = sc;
-    screen[i + 3] = sd;
-  }
-  return screen;
+  return chainSegments(out, (x, y) => viewport.worldToScreen(x, y, width, height));
 }
 
 /**
@@ -236,8 +326,7 @@ export function drawImplicitCurve(
 
   let entry = contourCache.get(fn);
   if (!entry || entry.key !== key) {
-    const segments = computeContourSegments(viewport, fn, stepsX, stepsY, width, height, sub);
-    entry = { key, segments, segmentCount: segments.length / 4 };
+    entry = { key, points: computeContour(viewport, fn, stepsX, stepsY, width, height, sub) };
     contourCache.set(fn, entry);
   }
 
@@ -248,24 +337,26 @@ export function drawImplicitCurve(
   // The Path2D is built once per cache entry, so a redraw that only moves the crosshair
   // strokes the existing path instead of re-issuing thousands of moveTo/lineTo calls.
   if (typeof Path2D !== 'undefined') {
-    entry.path ??= buildPath(entry.segments);
+    if (!entry.path) {
+      entry.path = new Path2D();
+      tracePolylines(entry.path, entry.points);
+    }
     ctx.stroke(entry.path);
     return;
   }
   ctx.beginPath();
-  const segs = entry.segments;
-  for (let i = 0; i < segs.length; i += 4) {
-    ctx.moveTo(segs[i], segs[i + 1]);
-    ctx.lineTo(segs[i + 2], segs[i + 3]);
-  }
+  tracePolylines(ctx, entry.points);
   ctx.stroke();
 }
 
-function buildPath(segs: Float64Array): Path2D {
-  const path = new Path2D();
-  for (let i = 0; i < segs.length; i += 4) {
-    path.moveTo(segs[i], segs[i + 1]);
-    path.lineTo(segs[i + 2], segs[i + 3]);
+function tracePolylines(target: CanvasPath, pts: Float64Array): void {
+  let pen = false;
+  for (let i = 0; i < pts.length; i += 2) {
+    if (Number.isNaN(pts[i])) pen = false;
+    else if (pen) target.lineTo(pts[i], pts[i + 1]);
+    else {
+      target.moveTo(pts[i], pts[i + 1]);
+      pen = true;
+    }
   }
-  return path;
 }

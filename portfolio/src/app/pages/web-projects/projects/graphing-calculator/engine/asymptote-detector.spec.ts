@@ -333,3 +333,29 @@ describe('asymptote-detector: shapes and accuracy', () => {
     expect(eqs('(2x^2-3x+1)/(x+2)', -10, 10)).toContain('y = 2x - 7');
   });
 });
+
+describe('vertical asymptotes vs double overflow', () => {
+  const verticals = (src: string, lo: number, hi: number) => {
+    const ast = parse(src);
+    const c = compileExpression(ast);
+    return detectAsymptotes((x) => c(x, 0), lo, hi, ast)
+      .filter((a) => a.type === 'vertical')
+      .map((a) => a.value);
+  };
+
+  it('draws none where a finite function only overflows: e^(x^2), e^x', () => {
+    expect(verticals('e^(x^2)', -30, 30)).toEqual([]);
+    expect(verticals('e^x', 0, 1000)).toEqual([]);
+  });
+
+  it('puts the asymptote of e^(1/x) at 0, not where it overflows (x = 1/709.78)', () => {
+    const v = verticals('e^(1/x)', -3, 3);
+    expect(v.length).toBe(1);
+    expect(Math.abs(v[0])).toBeLessThan(1e-9);
+  });
+
+  it('keeps poles whose own overflow is only ULPs wide: 1/x^2, 1/(x-1)^2', () => {
+    expect(verticals('1/x^2', -10, 10).map((v) => Math.abs(v) < 1e-9)).toEqual([true]);
+    expect(verticals('1/(x-1)^2', -7, 13)).toEqual([1]);
+  });
+});

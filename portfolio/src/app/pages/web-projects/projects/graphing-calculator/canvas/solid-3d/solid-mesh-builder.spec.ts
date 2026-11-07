@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Box3, BufferGeometry, Vector3 } from 'three';
-import { buildSolidGeometry } from './solid-mesh-builder';
+import { buildSolidGeometry, solidMeshNotice } from './solid-mesh-builder';
 import type { SolidCurve, SolidPiece, SolidSpec } from '../../engine/solids/solid.types';
 
 function curve(fn: (t: number) => number, label = 'f'): SolidCurve {
@@ -210,5 +210,34 @@ describe('buildSolidGeometry — cross-section', () => {
     const pieces: SolidPiece[] = [{ a: 0, b: 1, upperIndex: 0, lowerIndex: 1 }];
     const box = boundsOf(buildSolidGeometry(spec, pieces));
     expect(box.max.z).toBeCloseTo(2, 6);
+  });
+});
+
+describe('solidMeshNotice', () => {
+  const disk = (fn: (t: number) => number, a: number, b: number): [SolidSpec, SolidPiece[]] => [
+    {
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curve(fn)],
+      a,
+      b,
+      axis: { orientation: 'horizontal', value: 0 },
+    },
+    [{ a, b, upperIndex: 0, lowerIndex: null }],
+  ];
+
+  it('flags a solid whose radius overflows what the 3D view can draw', () => {
+    expect(solidMeshNotice(...disk(Math.exp, 0, 100))).toBe('too-large');
+  });
+
+  it('flags a curve that oscillates faster than the mesh samples it', () => {
+    expect(solidMeshNotice(...disk((x) => Math.sin(300 * x), 0, Math.PI))).toBe('under-resolved');
+  });
+
+  it('stays silent for smooth, steep-start and moderately wavy curves', () => {
+    expect(solidMeshNotice(...disk(Math.exp, 0, 2))).toBeNull();
+    expect(solidMeshNotice(...disk(Math.sqrt, 0, 4))).toBeNull();
+    expect(solidMeshNotice(...disk((x) => Math.sin(20 * x), 0, Math.PI))).toBeNull();
+    expect(solidMeshNotice(...disk(Math.abs, -1, 1))).toBeNull();
   });
 });

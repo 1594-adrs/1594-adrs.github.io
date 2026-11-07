@@ -3,7 +3,7 @@ import { computePieces, pieceOrderMatchesEnvelope, sliceArea } from './solid-int
 import { buildTerms, termsMatchSliceArea } from './solid-formula';
 import { recognizeExact } from './solid-exact';
 import { computeSurfaceArea } from './solid-surface';
-import { SHELL_AXIS_OVERLAP_MESSAGE, shellAxisSplit } from './solid-validation';
+import { SHELL_AXIS_OVERLAP_MESSAGE, axisInsideRegion, shellAxisSplit } from './solid-validation';
 import type { SolidIssue, SolidIssueCode, SolidResult, SolidSpec } from './solid.types';
 
 export { recognizeExact } from './solid-exact';
@@ -170,6 +170,21 @@ export function computeSolid(spec: SolidSpec): SolidResult {
 
     const surfaceArea =
       failed || inaccurate || staleOrder ? null : computeSurfaceArea(spec, pieces);
+    if (
+      surfaceArea === null &&
+      !failed &&
+      !inaccurate &&
+      !staleOrder &&
+      spec.method !== 'cross-section' &&
+      !axisInsideRegion(spec)
+    ) {
+      issues.push({
+        code: 'inaccurate',
+        severity: 'warning',
+        message:
+          'The surface area is not shown: it could not be computed accurately for this curve (too many oscillations or undefined points).',
+      });
+    }
 
     return {
       volume: failed ? null : volume,

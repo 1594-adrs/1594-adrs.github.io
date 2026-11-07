@@ -166,6 +166,24 @@ export function findAxisCrossings(
     return Math.abs(dm) <= tol ? xm : null;
   };
 
+  // A sawtooth (mod(x,1)) drops onto k at a jump where golden-section lands on the wrong side:
+  // bisect each side of the sample i onto the point where |g| first falls to |g(x_i)| or below.
+  const jumpZero = (i: number): number | null => {
+    const level = Math.abs(d[i]);
+    for (const o of [i - 1, i + 1]) {
+      let far = xs[o];
+      let close = xs[i];
+      for (let it = 0; it < 100; it++) {
+        const mid = far + (close - far) / 2;
+        if (mid === far || mid === close) break;
+        if (Math.abs(g(mid)) <= level) close = mid;
+        else far = mid;
+      }
+      if (Math.abs(g(close)) <= tol) return close;
+    }
+    return null;
+  };
+
   const cluster = (i: number, j: number): void => {
     const dl = i > 0 ? d[i - 1] : NaN;
     const dr = j < steps ? d[j + 1] : NaN;
@@ -176,8 +194,15 @@ export function findAxisCrossings(
       roots.push(xs[i + zero]);
       return;
     }
+    const found = roots.length;
     const xm = touch(xs[ok(dl) ? i - 1 : i], xs[ok(dr) ? j + 1 : j], twoSided ? Math.sign(dl) : 0);
     if (xm !== null) roots.push(zero >= 0 ? xs[i + zero] : xm);
+    else if (roots.length === found) {
+      // Golden-section missed a zero the samples already hold (a jump onto k beside them).
+      let best = i;
+      for (let q = i + 1; q <= j; q++) if (Math.abs(d[q]) < Math.abs(d[best])) best = q;
+      roots.push(xs[best]);
+    }
   };
 
   // Last valid point before the domain ends between `inside` (defined) and `outside`.
@@ -213,8 +238,10 @@ export function findAxisCrossings(
     const aNext = Math.abs(d[i + 1]);
     if (!(aCur < aPrev && aCur <= aNext)) continue;
     if (!(aCur < aPrev * 0.9 || aCur < aNext * 0.9)) continue;
+    const found = roots.length;
     const xm = touch(xs[i - 1], xs[i + 1], Math.sign(d[i]));
-    if (xm !== null) roots.push(xm);
+    const at = xm ?? (roots.length === found ? jumpZero(i) : null);
+    if (at !== null) roots.push(at);
   }
 
   // The passes above cover disjoint brackets; this only drops exact float duplicates.

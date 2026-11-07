@@ -11,11 +11,12 @@
  *
  * A trial step whose stages are not all finite (f NaN/±∞ or threw, y overflowed) is rejected and
  * shrunk, like one with a large error estimate. When the step falls below MIN_STEP_REL·max(1, |x|)
- * (or the step budget runs out) the solution cannot be continued past x:
+ * the solution cannot be continued past x:
  *  - 'undefined' when the last rejection was a NaN and the slope at x is tame: f stops being real
  *    there (sqrt(1 − x²) at x = 1, ln x at 0);
  *  - 'blow-up' otherwise: the solution or the slope grows without bound (y′ = y² at its pole,
  *    1/(x·sqrt(x² − 1)) at x = 1, 1/x across 0).
+ * Running out of the step budget first is 'step-limit' (a long or stiff stretch, not a singularity).
  * Every target beyond the failure gets the same status and NaN.
  */
 import type { CompiledExpr } from './evaluator';
@@ -27,9 +28,10 @@ export interface OdeResult {
   value: number;
   /**
    * 'blow-up': |y| → ∞ or the step size collapses before reaching x (a singularity of f or of
-   * the solution); 'undefined': f stops being real on the way (outside its domain).
+   * the solution); 'undefined': f stops being real on the way (outside its domain);
+   * 'step-limit': the step budget ran out first (a very long or stiff stretch).
    */
-  status: 'ok' | 'blow-up' | 'undefined';
+  status: 'ok' | 'blow-up' | 'undefined' | 'step-limit';
 }
 
 /** Fixed-step tables longer than this are a typo in h, not a textbook exercise. */
@@ -38,11 +40,7 @@ const MAX_FIXED_STEPS = 1_000_000;
 const RTOL = 1e-11;
 /** Absolute floor so a solution crossing zero does not force tiny steps. */
 const ATOL = 1e-13;
-/**
- * Steps (accepted + rejected) per side: bounds the work at ~6 f-evaluations each.
- * shortcut: running out of steps is reported as 'blow-up' although the solution may be smooth (a
- * stiff y′ = −1000(y − cos x) past x ≈ 5, y′ = y over 500 units); add a status if that matters.
- */
+/** Steps (accepted + rejected) per side: bounds the work at ~6 f-evaluations each. */
 const MAX_STEPS = 20_000;
 /** A step this small relative to max(1, |x|) is a singularity, not a hard stretch of curve. */
 const MIN_STEP_REL = 1e-12;
@@ -101,8 +99,14 @@ export function stepIvp(
   const steps = Math.round(Math.abs(xEnd - x0) / Math.abs(h));
   // steps = 0 with xEnd ≠ x0: h is over twice the interval, no table lands on xEnd.
   const empty = steps === 0 && xEnd !== x0;
-  if (!(h !== 0) || !Number.isFinite(h) || !(steps <= MAX_FIXED_STEPS) || empty) {
-    throw new RangeError(`stepIvp: invalid step h = ${h}`);
+  if (!(h !== 0) || !Number.isFinite(h)) {
+    throw new RangeError('The step h must be a nonzero finite number.');
+  }
+  if (empty) throw new RangeError(`The step h = ${h} is larger than the interval to the target.`);
+  if (!(steps <= MAX_FIXED_STEPS)) {
+    throw new RangeError(
+      `Too many steps (${steps}, at most ${MAX_FIXED_STEPS}): increase h or move the target closer.`,
+    );
   }
   if (steps === 0) return { value: y0, status: 'ok' };
   const F = safeF(f);
@@ -204,7 +208,11 @@ function sweep(
 
   for (const t of targets) {
     while (!failure && x !== t) {
-      if (++steps > MAX_STEPS || Math.min(h, hLip) < MIN_STEP_REL * Math.max(1, Math.abs(x))) {
+      if (++steps > MAX_STEPS) {
+        failure = fail('step-limit');
+        break;
+      }
+      if (Math.min(h, hLip) < MIN_STEP_REL * Math.max(1, Math.abs(x))) {
         const tame = Math.abs(k1) <= STEEP_SLOPE * (1 + Math.abs(y));
         failure = fail(lastBad === 'nan' && tame ? 'undefined' : 'blow-up');
         break;

@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { SolidScene } from './solid-scene';
-import { buildSolidGeometry } from './solid-mesh-builder';
+import { buildSolidGeometry, solidMeshNotice, type SolidMeshNotice } from './solid-mesh-builder';
 import { buildSliceGeometry } from './slice-geometry';
 import type { SolidPiece, SolidSpec } from '../../engine/solids/solid.types';
 import { DARK_PALETTE, type ScenePalette } from '../palette';
@@ -32,6 +32,14 @@ import { DARK_PALETTE, type ScenePalette } from '../palette';
     @if (webglUnavailable()) {
       <p class="solid-3d-fallback" role="status">
         The 3D view needs WebGL, which isn't available in this browser.
+      </p>
+    } @else if (meshNotice() === 'too-large') {
+      <p class="solid-3d-fallback" role="status">
+        This solid is too large to draw in 3D. Narrow the bounds to see it.
+      </p>
+    } @else if (meshNotice() === 'under-resolved') {
+      <p class="solid-3d-notice" role="status">
+        The curve oscillates faster than the 3D mesh can follow, so the shape is simplified.
       </p>
     }`,
   styles: [
@@ -59,6 +67,17 @@ import { DARK_PALETTE, type ScenePalette } from '../palette';
         font-size: 0.85rem;
         color: var(--color-text-subtle);
       }
+      .solid-3d-notice {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        right: 0.5rem;
+        margin: 0;
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--color-text-subtle);
+        pointer-events: none;
+      }
     `,
   ],
 })
@@ -81,6 +100,7 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
 
   /** Set when the WebGL context can't be created (old devices, disabled GPU, jsdom). */
   webglUnavailable = signal(false);
+  meshNotice = signal<SolidMeshNotice>(null);
 
   private scene: SolidScene | null = null;
   private pinchDistance: number | null = null;
@@ -160,6 +180,7 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
         const spec = this.spec();
         const pieces = this.pieces();
         if (!spec) {
+          this.meshNotice.set(null);
           this.scene?.clearSpecMesh();
           return;
         }
@@ -257,7 +278,9 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
 
   private rebuildSolidMesh(spec: SolidSpec, pieces: SolidPiece[]): void {
     if (!this.scene) return;
-    const geometries = buildSolidGeometry(spec, pieces);
+    const notice = solidMeshNotice(spec, pieces);
+    this.meshNotice.set(notice);
+    const geometries = notice === 'too-large' ? [] : buildSolidGeometry(spec, pieces);
     this.scene.updateSolidPieces(geometries, this.color());
     this.scene.updateAxisLine(spec.axis ?? null);
     this.scene.render();
@@ -265,7 +288,7 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
 
   private updateSweep(spec: SolidSpec | null, pieces: SolidPiece[], t: number | null): void {
     if (!this.scene) return;
-    if (!spec || t === null || !Number.isFinite(t)) {
+    if (!spec || t === null || !Number.isFinite(t) || this.meshNotice() === 'too-large') {
       this.scene.setSweepClip(null);
       this.scene.updateSliceMesh(null, this.palette().slice);
       this.scene.render();
@@ -295,6 +318,17 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
     }
     this.scene?.dispose();
     this.scene = null;
+  }
+
+  /** Positive delta moves the camera away (the canvas zoom-out button, '-'). */
+  zoomBy(delta: number): void {
+    this.scene?.zoomCamera(delta);
+    this.scene?.render();
+  }
+
+  resetView(): void {
+    this.scene?.resetView();
+    this.scene?.render();
   }
 
   onKeyDown(event: KeyboardEvent): void {

@@ -85,4 +85,18 @@ describe('numeric-utils: piecewise jumps', () => {
     expect(roots.length).toBe(1);
     expect(roots[0]).toBeCloseTo(1, 9);
   });
+
+  it('a sawtooth that drops onto zero at each jump has a root at every jump: mod(x,1)', () => {
+    const m = compileExpression(parse('mod(x,1)'));
+    const fm = (x: number) => m(x, NaN);
+    const rounded = (a: number, b: number) =>
+      engineUtils.findAxisCrossings(fm, a, b, 0).map((x) => Math.round(x) + 0);
+    expect(rounded(-3, 3)).toEqual([-3, -2, -1, 0, 1, 2, 3]);
+    expect(rounded(-5, 5)).toEqual([-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]);
+    expect(rounded(-2.37, 3.11)).toEqual([-2, -1, 0, 1, 2, 3]);
+  });
+
+  it('a near-touch that never reaches zero is still not a root', () => {
+    expect(engineUtils.findAxisCrossings((x) => x * x + 1e-3, -1, 1, 0)).toEqual([]);
+  });
 });
