@@ -308,7 +308,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
   functions = signal<CalculatorRow[]>([newRow('sin(x)', FUNCTION_COLORS[0], 'explicit')]);
 
-  /** Undo/redo over share-state snapshots; the view (pan/zoom) is not an undo step. */
   readonly history = new UndoHistory<ShareState>(contentKey);
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private windowListeners: AbortController | null = null;
@@ -317,8 +316,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   private typingIndex = signal<number | null>(null);
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   shareFallbackUrl = signal<string | null>(null);
-  /** Content of a share link opened at load: not autosaved until the user changes it, so the
-   *  previous autosave survives a link that is only looked at. */
+  /** Not autosaved until changed, so the previous autosave survives a link only looked at. */
   private unsavedLinkKey: string | null = null;
   turnText = computed(() => (this.angleUnit() === 'deg' ? '360' : '2*pi'));
 
@@ -409,7 +407,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** y = f(x) rows give f(x); polar rows give r at θ = the point; other curve types have no value. */
   evalResults = computed(() => {
     const point = parseLimitText(this.evalPoint()).value;
     if (point === null) return [];
@@ -503,8 +500,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     );
   }
 
-  /** Moving the window to a screen with another pixel ratio changes no CSS size, so the
-   *  ResizeObserver misses it; re-armed for the new ratio after each change. */
+  /** A DPR change resizes no CSS box, so the ResizeObserver misses it; re-armed after each one. */
   private watchPixelRatio(signal: AbortSignal): void {
     if (typeof matchMedia === 'undefined' || typeof devicePixelRatio === 'undefined') return;
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
@@ -522,16 +518,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   private aspectFitted = false;
   /** False until the share link / autosave is applied: nothing is saved over it before. */
   private stateRestored = false;
-  /** Offscreen copy of the last scene; `sceneDirty` says it must be redrawn. */
+  /** Offscreen cache of the last scene, blitted under the pointer overlay. */
   private sceneCanvas: HTMLCanvasElement | null = null;
   private sceneDirty = true;
 
   /** Fraction of the canvas height already compensated for in the viewport centre. */
   private appliedInsetFrac = 0;
 
-  /** Covered fraction the viewport should compensate for: only where the panel is a sheet over
-   *  the canvas. With the math keyboard open the sheet has its own height; when it covers nearly
-   *  everything there is nothing left to centre on. */
+  /** Only for a sheet over the canvas, and not when it covers nearly everything. */
   private targetInsetFrac(): number {
     if (!this.isBrowser || !this.isSheetLayout()) return 0;
     if (this.kbHeight() > 0) {
@@ -651,8 +645,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     if (target !== 'none') this.revealToolPanel();
   }
 
-  /** Where the panel scrolls as a whole (sheet, landscape phone), the opened tool renders below the
-   *  expression list: scroll it up under the tab strip, raising a peeking sheet first. */
+  /** Where the panel scrolls whole the tool opens below the list: scroll it up, raising a peek first. */
   private revealToolPanel(): void {
     if (!this.isBrowser || typeof matchMedia === 'undefined') return;
     if (matchMedia('(min-width: 769px) and (min-height: 501px)').matches) return;
@@ -709,8 +702,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.watchPixelRatio(signal);
   }
 
-  /** `sceneChanged = false` only for pointer-only frames (trace, crosshair): the cached
-   *  scene is reused and just the overlay is drawn on top. */
+  /** `sceneChanged = false` (pointer-only frames) reuses the cached scene under a fresh overlay. */
   private requestRender(sceneChanged = true): void {
     if (sceneChanged) this.sceneDirty = true;
     if (this.renderRequested) return;
@@ -1083,7 +1075,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.requestRender();
     });
 
-    // Every saved change (rows, tools, settings) is an undo step and is autosaved.
     effect(() => {
       const state = this.buildShareState();
       if (!this.isBrowser) return;
@@ -1599,8 +1590,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.requestRender();
   }
 
-  /** Forces the row to the next curve type its text can be read as (the override lasts until
-   *  the text changes); announces when there is no other reading. */
   cycleMode(index: number): void {
     this.paramSliders.flush();
     const fns = this.functions();
@@ -1694,7 +1683,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     return { a, b };
   }
 
-  /** Integral tool curve picker: re-seeds the bounds when switching between x and θ. */
   setIntegralCurve(index: number): void {
     const intg = this.activeIntegral();
     const row = this.functions()[index];
@@ -2246,8 +2234,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.requestRender();
   }
 
-  /** Typed θ/t ranges are in the angle unit, so they are converted with it (a brace domain is
-   *  re-read from the text by the re-parse). */
+  /** Converts typed θ/t ranges too; a brace domain is re-read from the text by the re-parse. */
   toggleAngleUnit(): void {
     const to = this.angleUnit() === 'deg' ? 'rad' : 'deg';
     this.functions.update((fns) =>
@@ -2351,8 +2338,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     return state;
   }
 
-  /** Copies a shareable URL (rows, view, settings, open tool) to the clipboard; when no
-   *  clipboard path works, says so and shows the link for a manual copy. */
   async share(): Promise<void> {
     if (!this.isBrowser) return;
     const hash = buildShareHash(this.buildShareState());
@@ -2408,7 +2393,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.shareNoticeTimerId = setTimeout(() => this.shareNotice.set(''), 3000);
   }
 
-  /** Applies the pending `#s=` link; false when there was none or it was invalid. */
   private restoreFromShareLink(): boolean {
     const fragment = this.pendingShareFragment;
     this.pendingShareFragment = null;
@@ -2434,7 +2418,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** A share link pasted into the address bar of an open calculator. */
   private onHashChange(): void {
     this.pendingShareFragment = extractShareFragment(location.hash);
     if (!this.pendingShareFragment) return;
@@ -2501,7 +2484,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.history.adopt(this.buildShareState());
   }
 
-  /** Closes every tool so a restored state starts from a clean slate. */
   private resetTools(): void {
     this.activeIntegral.set(null);
     this.activeMultiArea.set(null);
@@ -3047,8 +3029,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.drawPointerOverlay(ctx);
   }
 
-  /** Everything but the pointer overlay: redrawn only when something other than the pointer
-   *  changed, then blitted from `sceneCanvas` on hover frames. */
   private drawScene(ctx: CanvasRenderingContext2D): void {
     const w = this.cssWidth;
     const h = this.cssHeight;
@@ -3282,7 +3262,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** Trace point / tangent / crosshair under the pointer. */
   private drawPointerOverlay(ctx: CanvasRenderingContext2D): void {
     const w = this.cssWidth;
     const h = this.cssHeight;

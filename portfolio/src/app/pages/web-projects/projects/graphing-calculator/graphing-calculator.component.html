@@ -854,12 +854,10 @@
   >
     <span id="canvas-graph-description" class="sr-only">{{ canvasDescription() }}</span>
     <p class="sr-only" role="status" aria-live="polite">{{ tangentAnnouncement() }}</p>
-    <!-- The 2D canvas stays mounted (listeners/ResizeObserver are bound to this element
-         once); the 3D view is an absolute overlay on top of it. -->
+    <!-- Stays mounted under the 3D overlay: its listeners and ResizeObserver are bound once. -->
     <canvas #graphCanvas [attr.aria-hidden]="show3DSolid() && hasSolidResult()"></canvas>
     @if (show3DSolid() && hasSolidResult()) {
       <div class="solid-3d-container">
-        <!-- Three.js (~530 kB) is only downloaded when the 3D view is first opened. -->
         @defer (on immediate) {
           <app-solid-3d
             #solid3d

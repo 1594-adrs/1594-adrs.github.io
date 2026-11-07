@@ -42,8 +42,7 @@
   display: none;
 }
 
-/* Bottom sheet on portrait phones and tablets. Landscape phones (<= 500px tall) keep the side
-   panel: a sheet plus the math keyboard would leave no room for the plot. */
+/* Landscape phones (<= 500px tall) keep the side panel: sheet plus keyboard leaves no plot. */
 @media (max-width: 768px) and (min-height: 501px) {
   .calculator-layout {
     --sidebar-w: 0px;
@@ -86,8 +85,7 @@
   .panel-toolbar {
     padding-block: 2px;
   }
-  /* Math keyboard open: the layout already sits above it. Keep part of the plot visible when
-     there is room; on short layouts the sheet takes it all so the edited row stays in view. */
+  /* Mirrored by keyboardSheetFraction in ui-layout.state. */
   .calculator-layout.kb-open > .panel {
     height: max(55%, min(260px, 100%));
     transition: none;
@@ -304,8 +302,6 @@
   cursor: not-allowed;
 }
 
-/* Pinned to whichever edge of the scrolling panel it would leave, so the tools are always one tap
-   away however long the expression list is. */
 .tool-tabs {
   position: sticky;
   top: 0;

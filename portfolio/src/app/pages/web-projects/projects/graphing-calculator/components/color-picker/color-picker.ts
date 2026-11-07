@@ -29,7 +29,6 @@ export class ColorPicker {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private theme = inject(CanvasThemeState, { optional: true });
 
-  /** How a colour is drawn on the canvas in the current theme (darkened on the light one). */
   shown(color: string): string {
     return this.theme?.palette().curve(color) ?? color;
   }

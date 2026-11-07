@@ -251,11 +251,7 @@ const ALIAS_INTERVAL_SHARE = 0.05;
 
 export type SolidMeshNotice = 'too-large' | 'under-resolved' | null;
 
-/**
- * Checks the boundary curves at the same samples the mesh uses: 'too-large' when a coordinate
- * cannot be drawn, 'under-resolved' when many midpoints stray from the chord (the curve
- * oscillates faster than the mesh samples it).
- */
+/** Checks the curves at the mesh's own samples, so 'under-resolved' means the mesh aliases. */
 export function solidMeshNotice(
   spec: SolidSpec,
   pieces: SolidPiece[],

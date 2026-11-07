@@ -320,7 +320,6 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
     this.scene = null;
   }
 
-  /** Positive delta moves the camera away (the canvas zoom-out button, '-'). */
   zoomBy(delta: number): void {
     this.scene?.zoomCamera(delta);
     this.scene?.render();

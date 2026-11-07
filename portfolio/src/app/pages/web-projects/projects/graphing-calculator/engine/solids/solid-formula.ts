@@ -200,11 +200,7 @@ function termValue(spec: SolidSpec, piece: SolidPiece, t: number): number {
   return 2 * Math.PI * (mid >= k ? t - k : k - t) * (at(piece.upperIndex) - at(piece.lowerIndex));
 }
 
-/**
- * False when some term's integrand differs from the slice area A(t) inside its piece: a piece's
- * fixed choices (upper/lower, axis inside, far curve, sign of t − k) went stale on a missed
- * crossing. Cross-section terms are (U − L)² and cannot go stale with 1-2 curves.
- */
+/** False when a piece's fixed choices (upper/lower, axis side, far curve) went stale on a missed crossing. */
 export function termsMatchSliceArea(
   spec: SolidSpec,
   pieces: SolidPiece[],

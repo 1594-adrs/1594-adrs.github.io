@@ -44,8 +44,7 @@
       ) {
         document.documentElement.classList.add('has-custom-scrollbar');
       }
-      // A broken %-escape in the hash (#s=abc%) makes the router throw and fall back to /; escape
-      // it so the calculator reports the bad link instead. Registered before the router's listeners.
+      // Runs before the router's listeners: a broken %-escape (#s=abc%) makes it fall back to /.
       const escapeBadHash = () => {
         try {
           decodeURIComponent(location.hash);
@@ -57,8 +56,6 @@
       escapeBadHash();
       addEventListener('popstate', escapeBadHash);
       addEventListener('hashchange', escapeBadHash);
-      // Boot loader: first plain home visit of the session. Timing counts from its first paint and
-      // never waits on the bundle for long; app-loading-screen only reports when the app is stable.
       if (
         location.pathname === '/' &&
         !location.hash &&

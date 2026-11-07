@@ -544,7 +544,6 @@ export function drawPolar(
   traceCurve(ctx, point, thetaMin, thetaMax, steps, width, height, true);
 }
 
-/** Boundary of a strict inequality: the points on it are not part of the region. */
 const STRICT_DASH = [8, 6];
 
 export function drawInequality(

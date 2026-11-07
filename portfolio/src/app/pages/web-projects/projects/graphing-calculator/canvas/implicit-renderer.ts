@@ -8,7 +8,6 @@ const GESTURE_CELL_PX = 4;
 const IDLE_CELL_PX = 2;
 const MIN_STEPS = 40;
 const MAX_STEPS = 400;
-/** Idle cells wider than IDLE_CELL_PX are split this many times at most, only where the contour crosses. */
 const MAX_REFINE = 4;
 /** Above this many sub-grid evaluations the contour is denser than the pixels, so refining only costs time. */
 const MAX_REFINE_EVALS = 250_000;
@@ -51,7 +50,6 @@ const CASE_EDGES: readonly (readonly number[])[] = [
   [],
 ];
 
-/** Crossing points in world space plus the id of the fine-grid edge each one lies on (used to chain them). */
 interface Crossings {
   pts: number[];
   ids: number[];
@@ -112,11 +110,7 @@ function emitCell(
   for (const e of CASE_EDGES[c]) pushCrossing(out, e, tl, tr, br, bl, x0, y0, x1, y1, fr, fc);
 }
 
-/**
- * Joins the segments (endpoint pairs) into polylines through their shared edge ids and
- * returns screen points with a NaN pair between polylines: one subpath per contour piece
- * strokes ~20x faster than one per segment and lets a dash pattern run along the curve.
- */
+/** One subpath per contour piece strokes ~20x faster than one per segment and keeps dashes running. */
 function chainSegments(
   c: Crossings,
   toScreen: (x: number, y: number) => [number, number],
@@ -164,7 +158,6 @@ function chainSegments(
   return Float64Array.from(out);
 }
 
-/** A sign change whose magnitudes grow towards it from both sides is a pole, not a zero. */
 function isPole(outerA: number, a: number, b: number, outerB: number): boolean {
   return a >= 0 !== b >= 0 && Math.abs(a) > Math.abs(outerA) && Math.abs(b) > Math.abs(outerB);
 }

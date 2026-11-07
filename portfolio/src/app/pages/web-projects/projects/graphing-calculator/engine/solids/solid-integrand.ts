@@ -47,15 +47,13 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
     }
   };
 
-  // Pair by pair: one joint call merges crossings of different pairs closer than 2h, which loses
-  // a breakpoint and makes the formula terms drift from the computed volume.
+  // Pair by pair: a joint call merges crossings of different pairs closer than 2h, losing one.
   for (let i = 0; i < curves.length; i++) {
     for (let j = i + 1; j < curves.length; j++) addCrossings(curves[i].fn, curves[j].fn);
   }
 
   if (spec.method === 'disk-washer' && spec.axis && curves.length >= 2) {
-    // A washer term fixes per piece whether the axis lies inside [L, U] (r = 0) and which curve
-    // is farther from it (R): split where a curve crosses the axis or two curves are equally far.
+    // Washer terms fix the axis side and the far curve per piece: split wherever either can change.
     const k = spec.axis.value;
     for (let i = 0; i < curves.length; i++) {
       addCrossings(curves[i].fn, () => k);

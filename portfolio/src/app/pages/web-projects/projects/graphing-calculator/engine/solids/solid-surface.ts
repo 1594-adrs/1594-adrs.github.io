@@ -126,8 +126,7 @@ function computeArcSum(
   let evals = SEED_SEGMENTS + 1;
   let total = 0;
   let unresolved = 0;
-  // Breadth-first, so a budget cut leaves every part equally refined (depth-first spent it all on
-  // the left of a fast oscillation and summed the rest unrefined).
+  // Breadth-first, so a budget cut leaves every part equally refined.
   let level: { s0: ArcSample; s1: ArcSample; err: number }[] = [];
   for (let i = 0; i < SEED_SEGMENTS; i++) level.push({ s0: seeds[i]!, s1: seeds[i + 1]!, err: 0 });
   for (let depth = 0; level.length > 0; depth++) {

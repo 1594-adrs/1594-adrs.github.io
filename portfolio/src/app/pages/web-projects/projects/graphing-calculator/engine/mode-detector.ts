@@ -20,7 +20,7 @@ export function isParamName(name: string): boolean {
   return /^[A-Za-z]$/.test(name) && !RESERVED_NAMES.has(name);
 }
 
-/** The names each letter run of `text` stands for, split as the parser does (`2xt`, `xsin(x)`). */
+/** Letter runs split as the parser does (`2xt`, `xsin(x)`). */
 function identifiers(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
@@ -30,7 +30,6 @@ function identifiers(text: string): string[] {
   return out;
 }
 
-/** Whether `text` mentions a curve variable (x, y, t, r, theta). */
 function mentionsCurveVariable(text: string): boolean {
   return identifiers(text).some((n) => ['x', 'y', 't', 'r', 'theta'].includes(n));
 }

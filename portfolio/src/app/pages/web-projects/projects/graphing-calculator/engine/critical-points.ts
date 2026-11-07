@@ -159,9 +159,7 @@ export function findCriticalPoints(
 }
 
 /** Points of interest for a set of named explicit curves: each curve's roots and
- *  local extrema, plus pairwise intersections between the curves. Points at the same spot
- *  (the min and the root of x^2 at 0) are one entry; its label groups the curves per kind
- *  ("root of f1 & f2"). */
+ *  local extrema, plus pairwise intersections between the curves. */
 export function computePointsOfInterest(
   curves: NamedCurve[],
   a: number,

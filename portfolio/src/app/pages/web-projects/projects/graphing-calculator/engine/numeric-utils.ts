@@ -166,8 +166,7 @@ export function findAxisCrossings(
     return Math.abs(dm) <= tol ? xm : null;
   };
 
-  // A sawtooth (mod(x,1)) drops onto k at a jump where golden-section lands on the wrong side:
-  // bisect each side of the sample i onto the point where |g| first falls to |g(x_i)| or below.
+  // A sawtooth (mod(x,1)) jumps onto k where golden-section lands on the wrong side: bisect both.
   const jumpZero = (i: number): number | null => {
     const level = Math.abs(d[i]);
     for (const o of [i - 1, i + 1]) {

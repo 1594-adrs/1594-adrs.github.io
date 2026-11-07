@@ -7,13 +7,10 @@ import type { RiemannRule } from '../engine/riemann';
 import type { CalculusMode, LimitSide } from './calculus-tool.state';
 import type { OdeSolver } from './calculus-f8-view';
 
-/** Current on-the-wire share format. v2 adds the f′ and tangent toggles; v3 the view settings
- *  (angle unit, grid, theme, normal, value table, curve type), Riemann and calculus state.
- *  Older links (same shape without them) still load. Any other version is ignored. */
+/** Older links (same shape minus later fields) still load; any other version is ignored. */
 export const SHARE_STATE_VERSION = 3;
 const READABLE_VERSIONS: readonly unknown[] = [1, 2, 3];
 
-/** Curve types a row can be forced to (the row's type button). */
 export type ShareCurveMode = Exclude<CurveMode, 'slider'>;
 const CURVE_MODES: readonly string[] = [
   'explicit',
@@ -116,10 +113,8 @@ export interface ShareState {
   angle?: 'deg';
   grid?: 'polar' | 'none';
   theme?: 'light';
-  /** Row whose table of values is open. */
   table?: number;
   riemann?: { rule: RiemannRule; n: string };
-  /** Present when the calculus panel is open. */
   calculus?: ShareCalculus;
 }
 
