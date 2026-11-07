@@ -101,8 +101,7 @@ export function findNearestCurvePoint(
         : viewport.screenToWorld(probe, screenY, width, height);
       const cur = at(isY ? wy : wx);
       consider(cur);
-      // On a steep stretch consecutive samples are far apart on screen: project onto the chord
-      // and re-evaluate there, so a jump across a pole is rejected by the real distance.
+      // Steep stretch: re-evaluate on the chord so a jump across a pole fails on the real distance.
       if (cur && prev) {
         const ex = cur.screenX - prev.screenX;
         const ey = cur.screenY - prev.screenY;

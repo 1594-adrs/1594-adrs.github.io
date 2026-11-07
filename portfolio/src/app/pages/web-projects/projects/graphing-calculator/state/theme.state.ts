@@ -14,8 +14,7 @@ export function resolveTheme(preference: ThemePreference, systemDark: boolean): 
   return systemDark ? 'dark' : 'light';
 }
 
-/** One toggle, three states: choosing the theme the OS already asks for goes back to 'system',
- *  so an override never outlives the moment it matches the OS. */
+/** Picking the theme the OS already asks for returns to 'system', so an override never outlives it. */
 export function nextPreference(current: ResolvedTheme, systemDark: boolean): ThemePreference {
   const target: ResolvedTheme = current === 'dark' ? 'light' : 'dark';
   return resolveTheme('system', systemDark) === target ? 'system' : target;
@@ -50,8 +49,7 @@ function browserStorage(): Storage | null {
   }
 }
 
-/** Calculator colour theme: follows prefers-color-scheme until the user toggles it; the
- *  override is persisted. Prerender always resolves to dark (no matchMedia on the server). */
+/** Prerender always resolves to dark (no matchMedia on the server). */
 @Injectable({ providedIn: 'root' })
 export class ThemeState {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));

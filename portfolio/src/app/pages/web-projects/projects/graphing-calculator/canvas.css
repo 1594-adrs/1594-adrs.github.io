@@ -35,8 +35,7 @@
   padding: 6px 2px;
 }
 
-/* Top-right control stack. Columns grow leftwards (rtl) when the visible height can't fit
-   one column, so every control stays reachable on short screens and above the sheet. */
+/* Columns grow leftwards (rtl) when one can't fit the visible height, so every control stays reachable. */
 .canvas-controls {
   --ctl: 36px;
   position: absolute;
@@ -117,9 +116,6 @@
   }
 }
 
-/* Status toast (share, undo, invalid link): a snackbar at the bottom of the visible plot, above
-   the sheet on phones, so it shows whatever the panel scroll is doing. The control stack fills
-   from the top-right, so the centred toast stays clear of it. */
 .share-notice {
   position: absolute;
   z-index: 5;

@@ -7,7 +7,6 @@ const TOKEN_NAMES: Record<string, string> = {
   operator: 'an operator',
 };
 
-/** Plain-English text for a parser/evaluator error on `exprText` (no token names or positions). */
 export function friendlyExpressionError(message: string, exprText: string): string {
   const unknown = /^Unknown variable: '([^']+)'$/.exec(message)?.[1];
   if (unknown) {

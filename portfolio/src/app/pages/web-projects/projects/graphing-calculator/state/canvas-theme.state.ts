@@ -11,9 +11,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { paletteFor, type CanvasTheme } from '../canvas/palette';
 import { THEME_COLOR, ThemeState } from './theme.state';
 
-/** Provided by the calculator component, so it lives exactly as long as the calculator route:
- *  it puts `data-theme` on <html> (the MathLive keyboard lives in <body>) and removes it on leave,
- *  which keeps the rest of the portfolio on its dark CRT tokens. */
+/** Component-provided: `data-theme` sits on <html> (MathLive's keyboard is in <body>) only while mounted. */
 @Injectable()
 export class CanvasThemeState {
   private readonly themeState = inject(ThemeState);

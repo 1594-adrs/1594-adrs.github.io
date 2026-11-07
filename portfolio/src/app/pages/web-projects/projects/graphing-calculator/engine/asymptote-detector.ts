@@ -217,11 +217,7 @@ function binarySearchAsymptote(
   return isGenuineVerticalAsymptote(fn, vx, dx) ? vx : null;
 }
 
-/**
- * Adjacent doubles `left`/`right` straddle a finite value climbing past Number.MAX_VALUE into a
- * stretch of ±Infinity (e^x at 709.78): double overflow, not a pole. A pole's own overflow is
- * only ULPs wide (1/x^2 at 0), and a jump onto ±Infinity (e^(1/x) at 0) starts from a small value.
- */
+/** Climbing past MAX_VALUE into ±Infinity (e^x at 709.78) is overflow; a pole's is ULPs wide. */
 function isOverflowEdge(
   fn: (x: number) => number,
   left: number,
@@ -372,7 +368,6 @@ function analyzeHorizontalTail(
   return snap(limit, 2 * drift);
 }
 
-/** The shortest decimal within `err` of `v` (v itself when err is 0). */
 function snap(v: number, err: number): number {
   for (let q = 1; err > 0 && q >= err; q /= 10) {
     const snapped = Math.round(v / q) * q;
@@ -424,10 +419,7 @@ function isFlatTail(fn: (x: number) => number, dir: 1 | -1, scale: number): bool
   return true;
 }
 
-/**
- * Line m*x + b through f at s, s/2 and s/4 with the c/x term of a rational tail removed
- * (f = m*x + b + c/x is solved exactly, in the variable t = x/s so the system stays well scaled).
- */
+/** Solves f = m*x + b + c/x exactly at s, s/2, s/4, in t = x/s so the system stays well scaled. */
 function fitTail(fn: (x: number) => number, s: number): { m: number; b: number; c: number } | null {
   const y1 = safeEval(fn, s);
   const y2 = safeEval(fn, s / 2);
@@ -438,7 +430,6 @@ function fitTail(fn: (x: number) => number, s: number): { m: number; b: number; 
   return { m: ms / s, b: y1 - ms - c, c: c * s };
 }
 
-/** One oblique asymptote per tail (x -> +inf, x -> -inf), so sqrt(x^2+1) gets y = x and y = -x. */
 function detectOblique(
   fn: (x: number) => number,
   xMin: number,
@@ -457,8 +448,7 @@ function detectOblique(
     const errB = 2 * Math.abs(far.b - near.b) + noise;
     const tolB = 1e-3 * Math.max(1, Math.abs(far.b));
     if (!(errM <= 1e-6 * Math.max(1, Math.abs(far.m)) && errB <= tolB)) continue;
-    // Off the fit nodes too: the nodes s, s/2, s/4 can alias a period (sin(x) is 0 at all of them
-    // when the view is [0, 2pi]).
+    // Off the fit nodes too: s, s/2, s/4 can alias a period (sin(x) on a [0, 2pi] view).
     const xc = Math.SQRT1_2 * s;
     const yc = safeEval(fn, xc);
     if (yc === null || !(Math.abs(yc - (far.m * xc + far.b + far.c / xc)) <= tolB)) continue;
@@ -472,8 +462,7 @@ function detectOblique(
       Math.abs((a.intercept ?? 0) - b) < 1e-6;
     if (result.some(same)) continue;
 
-    // f equal to the line short of the asymptotic range is the function itself, not a limit:
-    // (x^2-1)/(x-1) is x+1 with a hole, abs(x) is x for x > 0.
+    // Equal to the line short of the tail is the function itself ((x^2-1)/(x-1), abs(x)).
     const residual = (x: number) => {
       const y = safeEval(fn, x);
       return y !== null ? Math.abs(y - (m * x + b)) : 0;

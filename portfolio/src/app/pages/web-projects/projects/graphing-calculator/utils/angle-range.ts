@@ -1,7 +1,6 @@
 import { parseLimitText } from '../engine/parse-limit';
 
-/** Rewrites a θ/t range typed in one angle unit for the other: `pi` → `180`, `90` → `pi/2`.
- *  Text with no value (empty or invalid) is returned unchanged. */
+/** `pi` → `180`, `90` → `pi/2`; text with no value (empty or invalid) is returned unchanged. */
 export function convertAngleText(text: string, to: 'deg' | 'rad'): string {
   const v = parseLimitText(text).value;
   if (v === null) return text;

@@ -6,14 +6,12 @@ export type SheetSnap = 'peek' | 'half' | 'full';
 /** Where the panel is a bottom sheet over the canvas; mirrors the component CSS media queries. */
 export const SHEET_MEDIA = '(max-width: 768px) and (min-height: 501px)';
 
-/** Height of the sheet while the math keyboard is open, as a fraction of the layout above it
- *  (`.kb-open > .panel` in the component CSS: max(55%, min(260px, 100%))). */
+/** Mirrors `.kb-open > .panel` in the component CSS: max(55%, min(260px, 100%)). */
 export function keyboardSheetFraction(layoutHeight: number): number {
   return layoutHeight > 0 ? Math.max(0.55, Math.min(260 / layoutHeight, 1)) : 1;
 }
 
-/** Peek height (px): handle, toolbar, a sliver of the list and the tool tabs. Mirrors `--peek-h`
- *  in the component CSS. */
+/** Mirrors `--peek-h` in the component CSS. */
 export const PEEK_SHEET_PX = 176;
 
 /** Sheet height at a snap for a layout of the given height (`.panel.snap-*` in the component CSS). */
@@ -62,8 +60,7 @@ export class UiLayoutState {
     });
   }
 
-  /** Covered fraction of the canvas the plot is re-centred for. `full` is capped at half: the user
-   *  is then editing expressions and the plot only needs to stay roughly centred in what remains. */
+  /** `full` is capped at half: the user is editing and the plot only needs to stay roughly centred. */
   sheetCoverFraction(layoutHeight: number): number {
     const snap = this.sheetSnap();
     if (snap !== 'peek') return 0.5;

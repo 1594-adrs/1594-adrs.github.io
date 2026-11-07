@@ -16,7 +16,6 @@
  *    there (sqrt(1 − x²) at x = 1, ln x at 0);
  *  - 'blow-up' otherwise: the solution or the slope grows without bound (y′ = y² at its pole,
  *    1/(x·sqrt(x² − 1)) at x = 1, 1/x across 0).
- * Running out of the step budget first is 'step-limit' (a long or stiff stretch, not a singularity).
  * Every target beyond the failure gets the same status and NaN.
  */
 import type { CompiledExpr } from './evaluator';

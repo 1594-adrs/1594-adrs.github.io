@@ -1,6 +1,5 @@
 import type { CurveMode, MathExpression } from '../models/calculator.models';
 
-/** A row as the calculator keeps it: a stable id for the list DOM and an optional forced type. */
 export type CalculatorRow = MathExpression & {
   id?: string;
   /** Curve type chosen with the row's type button; cleared when the text changes. */

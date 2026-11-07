@@ -125,9 +125,7 @@ const KNOWN_RADIUS = 1e-6;
 // A located peak this close (relative to the search window) to a or b is snapped onto it.
 const SNAP_REL = 1e-6;
 const GOLDEN_STEPS = 120;
-// Cross-check of a converged pass (missedPeak): evenly spaced samples, offset by the golden ratio
-// so they never line up with the mesh; a sample above CHECK_RATIO x its panel's node maximum is a
-// feature the panels jumped over.
+// missedPeak samples are offset by the golden ratio so they never line up with the mesh.
 const CHECK_SAMPLES = 1024;
 const CHECK_OFFSET = (Math.sqrt(5) - 1) / 2;
 const CHECK_RATIO = 2;
@@ -327,9 +325,7 @@ function locatePeak(f: (x: number) => number, lo: number, hi: number): number {
 }
 
 /**
- * Where |f| peaks near a sample that the panels jumped over (exp(-1E6 x^2) on [-1, 2] has every
- * node in the far tail, so Kronrod and Gauss agree on ~0), or null. Only a sample whose mass
- * (|f| x spacing) exceeds `limit` counts, so features below the reporting tolerance are ignored.
+ * Peak the panels jumped over (exp(-1E6 x^2) on [-1, 2]: Kronrod and Gauss agree on ~0).
  * shortcut: features narrower than (b - a) / CHECK_SAMPLES can still slip through; raise
  * CHECK_SAMPLES (cost: that many evaluations per converged pass) if such integrands matter.
  */
@@ -384,8 +380,7 @@ type Side = { kind: 'bounded' | 'unknown' } | { kind: 'power'; p: number; tail: 
  * O(d) term of a smooth factor). p < P_MIN means |f| stays bounded (jump, zero, smooth point).
  */
 function classifySide(f: (x: number) => number, c: number, dir: 1 | -1, h: number): Side {
-  // Relative to |c| too: the float c is only within an ulp of the true pole (e.g. pi/2). Capped in
-  // absolute terms so a huge h (bound 1E12) does not probe the far field (1/x^2 tail read as p=2).
+  // Scaled by |c| (c is an ulp off the true pole), capped so a huge h never probes the far field.
   const near = Math.max(1e-6, 1e-8 * Math.abs(c));
   const base = Math.min(Math.max(1e-9 * h, 1e-8 * Math.abs(c)), 1e-6 * h, near);
   const d: number[] = [];
@@ -422,11 +417,7 @@ function classifySide(f: (x: number) => number, c: number, dir: 1 | -1, h: numbe
   return { kind: 'power', p, tail: { c, dir, h, lo, hi, value, error } };
 }
 
-/**
- * Classifies c from both sides; null when neither side is a clean power-law blow-up. With
- * `breakIfBounded`, a point where |f| stays bounded on every side (a narrow peak that stalled a
- * lineage) comes back as a plain breakpoint (no tails) instead of null.
- */
+/** `breakIfBounded`: a bounded point (a narrow peak that stalled a lineage) is a plain breakpoint. */
 function classifyPoint(
   f: (x: number) => number,
   c: number,
@@ -537,8 +528,7 @@ function runPass(
   // since its estimate can't be trusted - down to a negligible neighbourhood of
   // the trouble point, then classified as 'divergent' or 'undefined'; anything
   // else is queued for normal error-driven refinement.
-  // Never skipped once the budget is spent: a dropped panel would silently lose its share of the
-  // integral (the initial mesh of [-1E200, 1E200] alone is ~400 panels).
+  // Never skipped once the budget is spent: a dropped panel silently loses its share of the total.
   const processPanel = (lo: number, hi: number, parent?: Lineage): void => {
     const panel = evalPanel(f, lo, hi);
     evals += NODES_PER_PANEL;
@@ -603,9 +593,7 @@ function runPass(
     if (worstIdx < 0) break;
 
     const panel = panels[worstIdx];
-    // On [1, 1E10] the panel [1, 10] still needs bisecting, so the floor also follows the panel's
-    // own magnitude; never below 1E-9 at unit scale, where mapped integrands (x = 1 + t/(1-t))
-    // turn into rounding noise.
+    // Follows the panel's magnitude ([1, 10] in [1, 1E10] still bisects); 1E-9 is rounding noise.
     const floor = Math.min(minWidth, 1e-9 * Math.max(Math.abs(panel.a), Math.abs(panel.b), 1));
     if (panel.b - panel.a <= floor) break;
 

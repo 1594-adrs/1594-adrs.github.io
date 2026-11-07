@@ -4,10 +4,7 @@ export const UNDO_LIMIT = 50;
 /** Changes closer together than this are one undo step (a typing burst, a slider drag). */
 export const COALESCE_MS = 1000;
 
-/**
- * Undo/redo over whole-app snapshots. `observe` is fed every state after a change; the state
- * before a burst of changes becomes the undo step.
- */
+/** `observe` gets every state after a change; the state before a burst becomes the undo step. */
 export class UndoHistory<T> {
   private past: T[] = [];
   private future: T[] = [];

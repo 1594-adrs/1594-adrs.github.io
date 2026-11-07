@@ -47,12 +47,7 @@ function posMod(x: number, m: number): number {
   return ((x % m) + m) % m;
 }
 
-/**
- * Trig in degrees. The angle is reduced modulo 360 and folded into [0, 90] *before* converting to
- * radians, so sin is exactly odd and the table values are exact (sin(30) === 0.5, cos(90) === 0,
- * tan(45) === 1) instead of ~1e-16 residues, and tan(90) is undefined (NaN) rather than the
- * 1.6e16 that tan(pi/2) gives in floating point.
- */
+/** Folded into [0, 90] before converting to radians, so sin(30) === 0.5 and tan(90) is NaN. */
 function sinDeg(x: number): number {
   const r = posMod(x, 360);
   const q = r % 180;
@@ -70,7 +65,7 @@ function tanDeg(x: number): number {
   return r === 90 ? NaN : sinDeg(r) / cosDeg(r);
 }
 
-/** Radians to degrees, snapped onto a whole degree within rounding (asin(0.5) = 30 exactly). */
+/** Snapped onto a whole degree within rounding, so asin(0.5) is exactly 30. */
 function toDegrees(rad: number): number {
   const d = (rad * 180) / Math.PI;
   const n = Math.round(d);
@@ -182,8 +177,7 @@ function approximateRational(
  */
 function signedRealPow(base: number, exponent: number): number {
   if (Number.isInteger(exponent)) return Math.pow(base, exponent);
-  // 1/3 is not a double, so Math.pow(64, 1/3) is 3.9999999999999996; cbrt is exact (and odd).
-  // Zero stays on Math.pow: cbrt(-0) ** -1 would be -Infinity where 0^(-1/3) is +Infinity.
+  // cbrt is exact where Math.pow(64, 1/3) is 3.99…96; zero stays on pow so 0^(-1/3) is +Infinity.
   const thirds = exponent * 3;
   if (Number.isInteger(thirds) && base !== 0) return Math.cbrt(base) ** thirds;
   if (base >= 0) return Math.pow(base, exponent);

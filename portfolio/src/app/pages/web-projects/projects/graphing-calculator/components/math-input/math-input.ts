@@ -18,8 +18,7 @@ import { latexToRaw, rawToLatex, TOO_COMPLEX } from '../../engine/latex-bridge/l
 import { SAFE_INLINE_SHORTCUTS } from '../../keyboard/math-keyboard-layout';
 import { loadMathlive, setMathKeyboardKind, type MathFieldKind } from './mathlive-loader';
 
-/** Keys that end a typed exponent (`x^10+1`, `x^2(x+1)`, `sin^2(x)`, `(x^2)`): with smartSuperscript
- *  off, MathLive keeps them inside. A bracket opened right after `^` stays in (`e^(x+1)`). */
+/** With smartSuperscript off MathLive keeps these inside an exponent; a bracket right after `^` stays. */
 const EXPONENT_TERMINATORS = new Set(['+', '-', '*', '/', '=', '<', '>', ',', '{', '(', ')']);
 /** A letter ends a numeric exponent (`x^2x`, `x^2sin(x)`), except on `e` (`e^-2x` is decay). */
 const NUMERIC_EXPONENT = /^[-−]?[\d.]+$/;
@@ -33,8 +32,7 @@ interface ModelAtom {
   leftSibling?: ModelAtom;
 }
 
-/** Text of the non-empty superscript the caret sits directly in, else null. Uses MathLive's model
- *  (no public API for it); atoms without a plain value read as `?`. */
+/** Reads MathLive's private model: there is no public API for the caret's superscript. */
 function superscriptText(mf: MathfieldElement): { base: string; text: string } | null {
   const model = (mf as unknown as { _mathfield?: { model?: { at(i: number): unknown } } })
     ._mathfield?.model;

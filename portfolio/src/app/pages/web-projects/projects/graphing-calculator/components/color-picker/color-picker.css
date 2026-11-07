@@ -2,9 +2,7 @@
   position: relative;
   display: inline-flex;
 }
-/* The button's own box is the tap target (24px, 44px on coarse pointers); the visible
-   colored swatch is a fixed-size ::after so growing the tap target never grows the
-   painted swatch or lets it bleed into neighboring content. */
+/* The swatch is a fixed-size ::after so the tap target can grow (44px on coarse pointers) alone. */
 .color-swatch-btn {
   display: inline-flex;
   align-items: center;

@@ -161,8 +161,7 @@
     width: 20px;
     height: 20px;
   }
-  /* Two lines whenever the list is too narrow for the 44px actions next to the field: the
-     fixed sidebar of tablets and landscape phones too, not only narrow viewports. */
+  /* Container, not media query: the tablet and landscape-phone sidebar is narrow too. */
   @container (max-width: 600px) {
     .function-row {
       grid-template-columns: auto minmax(0, 1fr);
@@ -264,8 +263,7 @@
   }
 }
 
-/* Desktop sidebar: with up to 10 rows the list scrolls on its own. The mobile sheet and short
-   landscape panels scroll as a whole (the tool tabs are sticky there). */
+/* Only the desktop sidebar scrolls the list on its own; sheet and landscape panels scroll whole. */
 @media (min-width: 769px) and (min-height: 501px) {
   .functions-list {
     max-height: 42vh;

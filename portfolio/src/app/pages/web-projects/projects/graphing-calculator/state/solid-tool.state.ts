@@ -41,7 +41,6 @@ interface SolidCurveOption {
 
 const MAX_CURVES = 5;
 const SWEEP_DURATION_MS = 4000;
-/** A solid that took longer than this to compute is recomputed only once its inputs settle. */
 const SLOW_COMPUTE_MS = 200;
 const SLOW_DEBOUNCE_MS = 300;
 const DEFAULT_METHOD: SolidMethod = 'disk-washer';
@@ -221,8 +220,7 @@ export class SolidToolState implements OnDestroy {
     return validateSolidSpec(spec);
   });
 
-  /** Expensive solids (many oscillating curves) are not recomputed per keystroke: once a compute
-   *  is slow, the previous result stays until the inputs are quiet for SLOW_DEBOUNCE_MS. */
+  /** After a compute slower than SLOW_COMPUTE_MS, recomputes only once inputs are quiet. */
   result = computed<SolidResult | null>(() => {
     const spec = this.spec();
     if (!spec || this.staticIssues().some((i) => i.severity === 'error')) {

@@ -129,16 +129,11 @@ export const MAX_EXPR_LENGTH = 500;
 /** Deepest nesting of parentheses / function calls / unary signs the parser will recurse into. */
 const MAX_NESTING_DEPTH = 100;
 
-/**
- * Names a letter run may be split into for implicit multiplication (`xy`, `xsin(x)`, `xe^x`,
- * `2xcos(x)`), longest first so `exp`/`sinh` win over `e`/`sin`. Deliberately small: no free
- * letters, so `theta` or an unknown `foo` stays one identifier.
- */
+/** Longest first so `exp` wins over `e`; no free letters, so `theta` or `foo` stays one name. */
 const SPLIT_NAMES = [
   ...new Set([...KNOWN_FUNCTIONS, ...MULTI_ARG_FUNCTIONS, 'pi', 'e', 'x', 'y', 't']),
 ].sort((p, q) => q.length - p.length);
 
-/** `f^-1(x)` reads as the inverse function, as in textbooks and the LaTeX bridge. */
 const INVERSE_OF_POWER_MINUS_ONE: Record<string, string> = {
   sin: 'asin',
   cos: 'acos',
@@ -148,7 +143,6 @@ const INVERSE_OF_POWER_MINUS_ONE: Record<string, string> = {
   tanh: 'atanh',
 };
 
-/** Pasted Unicode operators, rewritten before lexing. */
 const UNICODE_OPERATORS: Record<string, string> = {
   '−': '-',
   '×': '*',
@@ -160,11 +154,7 @@ const UNICODE_OPERATORS: Record<string, string> = {
   '√': 'sqrt',
 };
 
-/**
- * `id` as a sequence of SPLIT_NAMES (`xsin` -> x, sin), or null when it is not one. A function may
- * only come last and only when a call follows (`callFollows`: the next character is `(` or `^`),
- * so `sinx` and `sect` stay single identifiers.
- */
+/** A function may only come last, before `(` or `^`, so `sinx` and `sect` stay one identifier. */
 export function splitIdentifier(id: string, callFollows: boolean): string[] | null {
   const dead = new Set<number>();
   const from = (i: number): string[] | null => {
@@ -277,8 +267,7 @@ class Lexer {
       if (tokIsValue && nextIsValue) {
         if (tok.type === 'variable' && isKnownFunction(tok.value)) continue;
         if (tok.type === 'rparen' && powerGroupCloses.has(i)) continue;
-        // `sin^2(x)`, `sin^-1(x)`: the lparen is the powered function's argument; `x^2(x+1)`
-        // multiplies.
+        // `sin^2(x)`: the lparen is the powered function's argument; `x^2(x+1)` multiplies.
         if (tok.type === 'number' && next.type === 'lparen' && this.isFunctionPower(i)) continue;
         result.push({ type: 'operator', value: '*' });
       }
@@ -286,7 +275,6 @@ class Lexer {
     this.tokens = result;
   }
 
-  /** Whether number token `i` is the exponent of `<knownFunction> ^ [+-]`. */
   private isFunctionPower(i: number): boolean {
     let j = i - 1;
     const sign = this.tokens[j];
