@@ -41,6 +41,9 @@ interface SolidCurveOption {
 
 const MAX_CURVES = 5;
 const SWEEP_DURATION_MS = 4000;
+/** A solid that took longer than this to compute is recomputed only once its inputs settle. */
+const SLOW_COMPUTE_MS = 200;
+const SLOW_DEBOUNCE_MS = 300;
 const DEFAULT_METHOD: SolidMethod = 'disk-washer';
 
 function methodOrientation(
@@ -53,20 +56,21 @@ function methodOrientation(
 
 /** Whether a function row can be used as a solid curve for the given integration variable. */
 function curveCompatible(fn: MathExpression, variable: IntegrationVariable): boolean {
-  if (fn.mode === 'slider') return false;
   if (fn.mode === 'explicit' || fn.mode === 'explicit-y') {
     return curveModeMatchesVariable(fn.mode as DetectedCurveMode, variable);
   }
-  // Parametric / polar / implicit-conic curves are only usable through the x-parameterised
-  // adapters below, so they're only offered when the integration variable is x.
-  return variable === 'x';
+  // Implicit conics are read through their first y-branch, so only with variable x.
+  return fn.mode === 'implicit' && variable === 'x';
 }
 
 function incompatibilityReason(fn: MathExpression, variable: IntegrationVariable): string {
   if (!fn.visible) return 'Hidden curves are not used in the solid.';
+  if (fn.mode === 'polar' || fn.mode === 'parametric') {
+    return 'Polar and parametric curves are not supported in solids.';
+  }
   if (fn.mode === 'explicit-y' && variable === 'x') return 'x = g(y) rows need variable y.';
   if (fn.mode === 'explicit' && variable === 'y') return 'y = f(x) rows need variable x.';
-  if (variable === 'y') return 'Parametric, polar and implicit curves only support variable x.';
+  if (variable === 'y') return 'Implicit curves only support variable x.';
   return 'This curve is undefined or unusable with the current selection.';
 }
 
@@ -95,6 +99,10 @@ export class SolidToolState implements OnDestroy {
 
   private rafId: number | null = null;
   private boundsTyped = false;
+  private slowCompute = false;
+  private lastResult: SolidResult | null = null;
+  private settledSpec = signal<SolidSpec | null>(null);
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Wires the function list (and optional angle unit) this tool reads curves from. */
   connect(functions: Signal<MathExpression[]>, angleUnit?: Signal<'deg' | 'rad'>): void {
@@ -188,7 +196,9 @@ export class SolidToolState implements OnDestroy {
     const variable = this.variable();
     const spec: SolidSpec = { method, variable, curves, a: this.a(), b: this.b() };
     if (method === 'disk-washer' || method === 'shell') {
-      spec.axis = { orientation: this.axisOrientation(), value: this.axisValue() };
+      // No number, no axis: validation reports it instead of building messages from NaN.
+      const value = this.axisValue();
+      if (Number.isFinite(value)) spec.axis = { orientation: this.axisOrientation(), value };
     } else {
       spec.shape = this.shape();
       if (spec.shape === 'rectangle') spec.heightRatio = this.heightRatio();
@@ -211,12 +221,30 @@ export class SolidToolState implements OnDestroy {
     return validateSolidSpec(spec);
   });
 
+  /** Expensive solids (many oscillating curves) are not recomputed per keystroke: once a compute
+   *  is slow, the previous result stays until the inputs are quiet for SLOW_DEBOUNCE_MS. */
   result = computed<SolidResult | null>(() => {
     const spec = this.spec();
-    if (!spec) return null;
-    if (this.staticIssues().some((i) => i.severity === 'error')) return null;
-    return computeSolid(spec);
+    if (!spec || this.staticIssues().some((i) => i.severity === 'error')) {
+      return (this.lastResult = null);
+    }
+    if (this.slowCompute && spec !== this.settledSpec()) {
+      this.scheduleSettle(spec);
+      return this.lastResult;
+    }
+    const start = performance.now();
+    const result = computeSolid(spec);
+    this.slowCompute = this.isBrowser && performance.now() - start > SLOW_COMPUTE_MS;
+    return (this.lastResult = result);
   });
+
+  private scheduleSettle(spec: SolidSpec): void {
+    if (this.settleTimer !== null) clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = null;
+      this.settledSpec.set(spec);
+    }, SLOW_DEBOUNCE_MS);
+  }
 
   issues = computed<SolidIssue[]>(() => [...this.staticIssues(), ...(this.result()?.issues ?? [])]);
 
@@ -380,6 +408,7 @@ export class SolidToolState implements OnDestroy {
 
   ngOnDestroy(): void {
     this.pause();
+    if (this.settleTimer !== null) clearTimeout(this.settleTimer);
   }
 }
 
@@ -403,71 +432,5 @@ function buildCurve(fn: MathExpression, index: number, au: 'deg' | 'rad'): Solid
     const branchFn = branches[0].fn;
     return { fn: (x) => branchFn(x) ?? NaN, ast: null, label, color: fn.color };
   }
-  if (fn.mode === 'parametric' && fn.paramX && fn.paramY) {
-    const compiledX = compileExpression(fn.paramX, au);
-    const compiledY = compileExpression(fn.paramY, au);
-    const evalX = (t: number) => compiledX(t, NaN);
-    const evalY = (t: number) => compiledY(t, NaN);
-    const tMin = evalRangeOrDefault(fn.tMin, 0);
-    const tMax = evalRangeOrDefault(fn.tMax, 2 * Math.PI);
-    const pts = samplePoints(evalX, evalY, tMin, tMax);
-    return { fn: interpolateByX(pts), ast: null, label, color: fn.color };
-  }
-  if (fn.mode === 'polar' && fn.ast) {
-    const ast = fn.ast;
-    const compiledR = compileExpression(ast, au);
-    const evalR = (theta: number) => compiledR(theta, NaN);
-    const thetaMin = evalRangeOrDefault(fn.thetaMin, 0);
-    const thetaMax = evalRangeOrDefault(fn.thetaMax, 2 * Math.PI);
-    const pts = samplePoints(
-      (t) => evalR(t) * Math.cos(t),
-      (t) => evalR(t) * Math.sin(t),
-      thetaMin,
-      thetaMax,
-    );
-    return { fn: interpolateByX(pts), ast: null, label, color: fn.color };
-  }
   return null;
-}
-
-function evalRangeOrDefault(raw: string | undefined, fallback: number): number {
-  const { value } = parseLimitText(raw ?? '');
-  return value ?? fallback;
-}
-
-function samplePoints(
-  evalX: (t: number) => number,
-  evalY: (t: number) => number,
-  tMin: number,
-  tMax: number,
-  n = 500,
-): Array<{ x: number; y: number }> {
-  const pts: Array<{ x: number; y: number }> = [];
-  for (let i = 0; i <= n; i++) {
-    const t = tMin + (i / n) * (tMax - tMin);
-    try {
-      const x = evalX(t);
-      const y = evalY(t);
-      if (isFinite(x) && isFinite(y)) pts.push({ x, y });
-    } catch {
-      /* skip */
-    }
-  }
-  return pts;
-}
-
-function interpolateByX(pts: Array<{ x: number; y: number }>): (x: number) => number {
-  return (x: number) => {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i];
-      const p1 = pts[i + 1];
-      if ((p0.x <= x && p1.x >= x) || (p1.x <= x && p0.x >= x)) {
-        const dx = p1.x - p0.x;
-        if (Math.abs(dx) < 1e-15) return p0.y;
-        const t = (x - p0.x) / dx;
-        return p0.y + t * (p1.y - p0.y);
-      }
-    }
-    return NaN;
-  };
 }

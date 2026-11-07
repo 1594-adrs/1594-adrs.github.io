@@ -63,7 +63,7 @@ export function centroidFor(
     fn?: (s: number) => number;
   } | null,
 ): CentroidResult | null {
-  if (!geom) return null;
+  if (!geom || !(geom.b > geom.a)) return null;
   if (geom.mode === 'multi' && geom.evalFns) return computeCentroid(geom.evalFns, geom.a, geom.b);
   if (geom.mode === 'single' && geom.fn) return computeCentroid([geom.fn, () => 0], geom.a, geom.b);
   return null;
