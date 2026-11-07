@@ -69,21 +69,30 @@ describe('share-state', () => {
     expect(parseShareState(encoded)).toBeNull();
   });
 
-  it('rejects a payload missing required fields', () => {
-    const encoded = serializeShareState({
-      v: SHARE_STATE_VERSION,
-      functions: [],
-      viewport: { xMin: -10, xMax: 10, yMin: -7, yMax: 7 },
-      tool: { active: null },
-    });
-    // Corrupt: drop viewport by re-encoding a bad object directly.
-    const bad = btoa(
-      JSON.stringify({ v: SHARE_STATE_VERSION, functions: [], tool: { active: null } }),
-    )
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_');
-    expect(parseShareState(bad)).toBeNull();
-    expect(parseShareState(encoded)).not.toBeNull();
+  it('rejects a payload missing required fields, but only drops a missing viewport', () => {
+    const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_');
+    const fns = [{ raw: 'x', color: '#00ff88', visible: true }];
+    expect(parseShareState(enc({ v: SHARE_STATE_VERSION, functions: fns }))).toBeNull();
+    const noView = parseShareState(
+      enc({ v: SHARE_STATE_VERSION, functions: fns, tool: { active: null } }),
+    );
+    expect(noView?.functions).toEqual(fns);
+    expect(noView?.viewport).toEqual({ xMin: -10, xMax: 10, yMin: -7, yMax: 7 });
+  });
+
+  it('round-trips typed parameter ranges and drops junk ones', () => {
+    const state = makeState();
+    state.functions[0] = { raw: 'r=t', color: '#00ff88', visible: true, thetaMax: '10' };
+    state.functions[1] = { ...state.functions[1], tMin: '-pi', tMax: '2*pi' };
+    expect(parseShareState(serializeShareState(state))).toEqual(state);
+    const junk = {
+      ...makeState(),
+      functions: [
+        { raw: 'r=t', color: '#00ff88', visible: true, thetaMax: 7, tMin: 'x'.repeat(101) },
+      ],
+    };
+    const parsed = parseShareState(serializeShareState(junk as unknown as ShareState));
+    expect(parsed?.functions[0]).toEqual({ raw: 'r=t', color: '#00ff88', visible: true });
   });
 
   it('ignores an unknown/future version', () => {
@@ -148,15 +157,28 @@ describe('share-state', () => {
     const enc = (o: unknown) => serializeShareState(o as ShareState);
     const base = () => ({ ...makeState() }) as Record<string, unknown>;
 
-    it('rejects absurd or inverted viewports', () => {
+    it('replaces absurd or inverted viewports by the default view, keeping the rows', () => {
       for (const viewport of [
         { xMin: 1e16, xMax: 1e16 + 4, yMin: -1, yMax: 1 },
         { xMin: 5, xMax: -5, yMin: -1, yMax: 1 },
         { xMin: 0, xMax: 0, yMin: -1, yMax: 1 },
         { xMin: -1e300, xMax: 1e300, yMin: -1, yMax: 1 },
+        { xMin: 1, xMax: 1 + 1e-15, yMin: -1, yMax: 1 },
+        'big',
+      ]) {
+        const parsed = parseShareState(enc({ ...base(), viewport }));
+        expect(parsed?.functions).toEqual(makeState().functions);
+        expect(parsed?.viewport).toEqual({ xMin: -10, xMax: 10, yMin: -7, yMax: 7 });
+      }
+    });
+
+    it('keeps every view the zoom can reach (span up to 1e15, deep zoom far out)', () => {
+      for (const viewport of [
+        { xMin: -1.75e9, xMax: 1.76e9, yMin: -1.2e9, yMax: 1.2e9 },
+        { xMin: -5e14, xMax: 5e14, yMin: -3e14, yMax: 3e14 },
         { xMin: 1e8, xMax: 1e8 + 1e-3, yMin: -1, yMax: 1 },
       ]) {
-        expect(parseShareState(enc({ ...base(), viewport }))).toBeNull();
+        expect(parseShareState(enc({ ...base(), viewport }))?.viewport).toEqual(viewport);
       }
     });
 

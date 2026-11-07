@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { SolidToolState } from './solid-tool.state';
@@ -160,5 +160,72 @@ describe('SolidToolState', () => {
     state.setB('1');
     state.setSweepT(0.5);
     expect(state.sweepArea()).toBeCloseTo(Math.PI * 0.25, 5);
+  });
+
+  it('does not offer polar or parametric rows, and says why', () => {
+    const polar: MathExpression = { ...explicitFn('1+cos(x)'), raw: 'r=1+cos(t)', mode: 'polar' };
+    const param: MathExpression = {
+      raw: '(t, t^2)',
+      ast: null,
+      paramX: parse('t'),
+      paramY: parse('t^2'),
+      color: FUNCTION_COLORS[0],
+      visible: true,
+      mode: 'parametric',
+      error: null,
+    };
+    state.connect(signal<MathExpression[]>([polar, param, explicitFn('x')]));
+    const [p, q, x] = state.curveOptions();
+    expect([p.compatible, q.compatible, x.compatible]).toEqual([false, false, true]);
+    expect(p.reason).toBe('Polar and parametric curves are not supported in solids.');
+    expect(q.reason).toBe(p.reason);
+  });
+
+  it('a non-numeric axis gives only the field error, never NaN text', () => {
+    state.connect(signal<MathExpression[]>([explicitFn('x')]));
+    state.toggleCurve(0);
+    state.setA('0');
+    state.setB('1');
+    state.setAxisValue('a*b*c');
+    expect(state.result()).toBeNull();
+    expect(state.fieldErrors().axis).toContain('Enter a number');
+    expect(state.issues().some((i) => /NaN|undefined/.test(i.message))).toBe(false);
+  });
+
+  describe('slow solids', () => {
+    let clock = 0;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(performance, 'now').mockImplementation(() => (clock += 500));
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it('keeps the last result while the inputs change, then recomputes once they settle', () => {
+      state.connect(signal<MathExpression[]>([explicitFn('x')]));
+      state.toggleCurve(0);
+      state.setA('0');
+      state.setB('1');
+      const first = state.result();
+      expect(first!.volume).toBeCloseTo(Math.PI / 3, 5);
+      state.setB('2');
+      expect(state.result()).toBe(first);
+      state.setB('3');
+      expect(state.result()).toBe(first);
+      vi.advanceTimersByTime(300);
+      expect(state.result()!.volume).toBeCloseTo(9 * Math.PI, 5);
+    });
+
+    it('an invalid input still clears the result at once', () => {
+      state.connect(signal<MathExpression[]>([explicitFn('x')]));
+      state.toggleCurve(0);
+      state.setA('0');
+      state.setB('1');
+      expect(state.result()).not.toBeNull();
+      state.setB('-1');
+      expect(state.result()).toBeNull();
+    });
   });
 });

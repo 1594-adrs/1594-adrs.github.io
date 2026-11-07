@@ -33,7 +33,14 @@ interface ShareFunction {
   slider?: { min: number; max: number; step: number };
   /** v3: curve type chosen with the row's type button (only written when forced). */
   mode?: ShareCurveMode;
+  /** Parameter range fields as typed (only written when set); optional, so no version bump. */
+  tMin?: string;
+  tMax?: string;
+  thetaMin?: string;
+  thetaMax?: string;
 }
+
+export const RANGE_KEYS = ['tMin', 'tMax', 'thetaMin', 'thetaMax'] as const;
 
 interface ShareViewport {
   xMin: number;
@@ -163,8 +170,10 @@ function decodeIntegralBound(v: unknown): number | null {
 const MAX_FUNCTIONS = MAX_CURVE_ROWS + MAX_SLIDER_ROWS;
 /** Longest row text, in the app and in links (the parser caps each parsed piece at the same). */
 export const MAX_RAW_LENGTH = 500;
-const MAX_VIEWPORT_ABS = 1e9;
-const MIN_RELATIVE_WIDTH = 1e-9;
+/** Looser than what Viewport.zoom/pan can reach, so a saved view never fails the check. */
+const MAX_VIEWPORT_ABS = 1e16;
+const MIN_RELATIVE_WIDTH = Number.EPSILON * 100;
+const DEFAULT_VIEWPORT: ShareViewport = { xMin: -10, xMax: 10, yMin: -7, yMax: 7 };
 const MAX_TOOL_BOUND = 1e6;
 const MAX_BOUND_TEXT_LENGTH = 100;
 const MAX_CURVES = MAX_FUNCTIONS;
@@ -208,6 +217,10 @@ function sanitizeFunction(f: unknown, index: number): ShareFunction | null {
   const bounds = sanitizeSlider(slider);
   if (bounds) out.slider = bounds;
   if (typeof mode === 'string' && CURVE_MODES.includes(mode)) out.mode = mode as ShareCurveMode;
+  for (const key of RANGE_KEYS) {
+    const v = f[key];
+    if (isBoundText(v) && v.trim()) out[key] = v;
+  }
   return out;
 }
 
@@ -369,7 +382,7 @@ function sanitizeSettings(parsed: Record<string, unknown>, state: ShareState): v
 /** Strictly validates and sanitizes the decoded object and its version. Returns a freshly
  *  built state (unknown fields dropped), or null on any parse or validation failure, so a
  *  bad/foreign link is ignored rather than partially applied. A malformed tool body only
- *  drops the tool. */
+ *  drops the tool; a missing or out-of-range view falls back to the default view. */
 export function parseShareState(encoded: string): ShareState | null {
   try {
     const json = fromBase64Url(encoded);
@@ -387,8 +400,8 @@ export function parseShareState(encoded: string): ShareState | null {
     // Over-cap links are rejected whole (not trimmed): trimming would shift row indices the tools use.
     const sliders = functions.filter((f) => sliderName(f.raw) !== null).length;
     if (sliders > MAX_SLIDER_ROWS || functions.length - sliders > MAX_CURVE_ROWS) return null;
-    const viewport = parsed['viewport'];
-    if (!isValidViewport(viewport)) return null;
+    const raw = parsed['viewport'];
+    const viewport = isValidViewport(raw) ? raw : DEFAULT_VIEWPORT;
     const tool = sanitizeTool(parsed['tool']);
     if (!tool) return null;
     const state: ShareState = {
