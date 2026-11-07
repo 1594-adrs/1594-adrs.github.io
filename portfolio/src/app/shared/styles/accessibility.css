@@ -50,7 +50,7 @@ a:focus-visible {
 
   .crt-overlay,
   .noise-overlay,
-  app-loading-screen,
+  #boot-loader,
   app-phosphor-field,
   app-navbar,
   app-progress-bar,
