@@ -10,6 +10,42 @@
   padding: 5rem 6rem 2rem;
 }
 
+.phosphor-depth {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  mask-image:
+    radial-gradient(ellipse 60% 55% at 45% 50%, rgb(0 0 0 / 0.35), #000 100%),
+    linear-gradient(#000 70%, transparent);
+  mask-composite: intersect;
+}
+
+.depth-layer {
+  position: absolute;
+  inset: -32px;
+}
+
+.depth-far {
+  background: radial-gradient(circle, var(--color-glow-10) 0 1px, transparent 1.5px) 0 0 / 16px 16px;
+}
+
+.depth-mid {
+  --dot: radial-gradient(circle, var(--color-glow) 0 1.5px, transparent 2.5px);
+  background:
+    var(--dot) 0 0 / 64px 56px,
+    var(--dot) 32px 28px / 64px 56px;
+}
+
+.depth-near {
+  --speck: var(--color-primary) 0 1.5px, var(--color-glow) 2.5px, transparent 9px;
+  background:
+    radial-gradient(circle at 18% 30%, var(--speck)) 0 0 / 347px 263px,
+    radial-gradient(circle at 67% 62%, var(--speck)) 0 0 / 523px 409px,
+    radial-gradient(circle at 41% 91%, var(--speck)) 0 0 / 431px 587px;
+  opacity: 0.55;
+}
+
 .hero-content {
   display: flex;
   justify-content: space-between;
