@@ -20,6 +20,9 @@ import {
   BufferGeometry,
   Box3,
   Sphere,
+  EdgesGeometry,
+  LineSegments,
+  LineBasicMaterial,
 } from 'three';
 import type { AxisLine } from '../../engine/solids/solid.types';
 import { DARK_PALETTE, type ScenePalette } from '../palette';
@@ -318,6 +321,78 @@ export class SolidScene {
   render(): void {
     if (this.isDisposed) return;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * PNG data URL of a print view: a fixed three-quarter camera with the axis of revolution
+   * running across the image, an opaque solid and no grid. The interactive view is restored.
+   */
+  snapshotPng(width: number, height: number): string {
+    const position = this.camera.position.clone();
+    const inset = this.bottomInset;
+    const pixelRatio = this.renderer.getPixelRatio();
+    const materials = this.solidPieceMeshes.map((m) => m.material as MeshPhongMaterial);
+    const opacities = materials.map((m) => m.opacity);
+    const colors = materials.map((m) => m.color.clone());
+    const wireMaterial = new LineBasicMaterial({
+      color: 0x1d2129,
+      transparent: true,
+      opacity: 0.7,
+    });
+    const wires = this.solidPieceMeshes.map(
+      (m) => new LineSegments(new EdgesGeometry(m.geometry, 25), wireMaterial),
+    );
+
+    const axisScale = this.axisLine?.scale.clone();
+    this.grid.visible = false;
+    this.axes.visible = false;
+    for (const m of materials) {
+      m.opacity = 1;
+      m.color.setHex(0x8db4e6);
+    }
+    for (const w of wires) this.scene.add(w);
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.bottomInset = 0;
+    this.updateViewOffset();
+    const dir =
+      this.axisOrientation === 'vertical' ? new Vector3(1, 0.35, 0.6) : new Vector3(0.35, 0.6, 1);
+    this.camera.position.copy(this.target).add(dir.normalize());
+    this.frameSolid(true);
+    if (this.axisLine) {
+      const along = (3 * this.framedRadius) / 24;
+      if (this.axisOrientation === 'horizontal') this.axisLine.scale.set(along, 1, 1);
+      else this.axisLine.scale.set(1, along, 1);
+    }
+    const headlight = new DirectionalLight(0xffffff, 0.8);
+    headlight.position.copy(this.camera.position);
+    headlight.target.position.copy(this.target);
+    this.scene.add(headlight, headlight.target);
+    this.render();
+    this.scene.remove(headlight, headlight.target);
+    headlight.dispose();
+    const url = this.renderer.domElement.toDataURL('image/png');
+
+    for (const w of wires) {
+      this.scene.remove(w);
+      w.geometry.dispose();
+    }
+    wireMaterial.dispose();
+    this.grid.visible = true;
+    this.axes.visible = true;
+    if (axisScale) this.axisLine?.scale.copy(axisScale);
+    materials.forEach((m, i) => {
+      m.opacity = opacities[i];
+      m.color.copy(colors[i]);
+    });
+    this.renderer.setPixelRatio(pixelRatio);
+    this.bottomInset = inset;
+    this.camera.position.copy(position);
+    this.camera.lookAt(this.target);
+    this.resize(this.canvasSize.w, this.canvasSize.h);
+    this.render();
+    return url;
   }
 
   private readonly _spherical = new Spherical();

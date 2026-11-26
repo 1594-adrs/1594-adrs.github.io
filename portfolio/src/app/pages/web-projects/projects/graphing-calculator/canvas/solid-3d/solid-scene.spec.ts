@@ -10,6 +10,7 @@ class FakeRenderer {
   dispose = vi.fn();
   forceContextLoss = vi.fn();
   render = vi.fn();
+  getPixelRatio = vi.fn(() => 2);
   setPixelRatio = vi.fn();
   setSize = vi.fn();
   constructor(canvas: HTMLCanvasElement) {
@@ -120,5 +121,34 @@ describe('SolidScene camera', () => {
     expect([camera.position.x, camera.position.y, camera.position.z].every(Number.isFinite)).toBe(
       true,
     );
+  });
+});
+
+describe('SolidScene.snapshotPng', () => {
+  it('renders an opaque print view at the requested size and restores the live view', () => {
+    fake.instances.length = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 200;
+    vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    const scene = new SolidScene(canvas, createFake);
+    scene.updateSolidPieces([new BoxGeometry()], '#00ff88');
+    const internals = scene as unknown as {
+      grid: { visible: boolean };
+      solidPieceMeshes: { material: { opacity: number } }[];
+      camera: { position: Vector3 };
+    };
+    const before = internals.camera.position.clone();
+
+    expect(scene.snapshotPng(1200, 900)).toBe('data:image/png;base64,AAAA');
+
+    const [renderer] = fake.instances;
+    expect(renderer.setSize).toHaveBeenCalledWith(1200, 900, false);
+    expect(renderer.setSize).toHaveBeenLastCalledWith(300, 200);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+    expect(internals.grid.visible).toBe(true);
+    expect(internals.solidPieceMeshes[0].material.opacity).toBe(0.5);
+    expect(internals.camera.position.distanceTo(before)).toBeLessThan(1e-9);
+    scene.dispose();
   });
 });

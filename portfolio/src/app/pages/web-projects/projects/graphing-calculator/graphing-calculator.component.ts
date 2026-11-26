@@ -142,7 +142,7 @@ import {
   sumRegions,
   type ResultRow,
 } from './utils/result-format';
-import { downloadCanvasAsPng } from './utils/export-png';
+import { downloadCanvasAsPng, downloadUrl } from './utils/export-png';
 import type {
   MathExpression,
   MultiFunctionAreaConfig,
@@ -2590,8 +2590,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   exportPng(): void {
     if (!this.isBrowser) return;
     if (this.show3DSolid() && this.hasSolidResult()) {
-      const canvas = this.solid3dRef()?.exportCanvas();
-      if (canvas) downloadCanvasAsPng(canvas, 'graph.png');
+      const url = this.solid3dRef()?.snapshotPng(2400, 1800);
+      if (url) downloadUrl(url, 'solid.png');
       else this.announceShare('The 3D view is not ready to export.');
       return;
     }
