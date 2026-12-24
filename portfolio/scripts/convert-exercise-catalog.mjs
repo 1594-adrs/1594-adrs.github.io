@@ -162,7 +162,8 @@ const PATCHES = {
   // No x0 in the prompt; the transcribed −2 lands on the other critical point (N(−2) = 1 exactly).
   'openstax1-4.9-441': (r) => (r.op.x0 = '-0.5'),
   // q = ∛(2r − r²) (statement); the transcribed answer is the derivative of 3^(1/(2x − x²)).
-  'thomas12-3.6-20': (r) => (r.expected = { fn: '(2 - 2*x)/(3*root(3, (2*x - x^2)^2))', from: 'derived' }),
+  'thomas12-3.6-20': (r) =>
+    (r.expected = { fn: '(2 - 2*x)/(3*root(3, (2*x - x^2)^2))', from: 'derived' }),
   // The statement asks for dx/dy; the op computes dy/dx = 1/(dx/dy).
   'thomas12-3.7-51b': (r) => (r.expected.fn = `1/(${r.expected.fn})`),
   'thomas12-3.7-52b': (r) => (r.expected.fn = `1/(${r.expected.fn})`),

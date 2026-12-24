@@ -68,9 +68,6 @@ export interface Project {
   description: string;
   technologies: string[];
   githubUrl: string;
-  imageUrl?: string;
-  imageAlt?: string;
-  liveUrl?: string;
   featured?: boolean;
 }
 
