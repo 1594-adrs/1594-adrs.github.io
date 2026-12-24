@@ -380,8 +380,13 @@ export class SolidScene {
       this.frameSolid(true);
       if (this.axisLine) {
         const along = (3 * this.framedRadius) / 24;
-        if (this.axisOrientation === 'horizontal') this.axisLine.scale.set(along, 1, 1);
-        else this.axisLine.scale.set(1, along, 1);
+        if (this.axisOrientation === 'horizontal') {
+          this.axisLine.scale.set(along, 1, 1);
+          this.axisLine.position.setX(this.target.x);
+        } else {
+          this.axisLine.scale.set(1, along, 1);
+          this.axisLine.position.setY(this.target.y);
+        }
       }
       headlight.position.copy(this.camera.position);
       headlight.target.position.copy(this.target);
@@ -414,6 +419,7 @@ export class SolidScene {
       Object.assign(this, { minDist, maxDist, framedRadius, extent, bottomInset });
       this.applyExtent();
       if (axisScale) this.axisLine?.scale.copy(axisScale);
+      this.axisLine?.position.set(0, 0, 0);
       this.camera.far = far;
       this.camera.position.copy(position);
       this.camera.lookAt(this.target);
