@@ -24,7 +24,7 @@
     <div class="panel-header">
       <a routerLink="/web-projects" class="back-link">Back</a>
       <img src="favicon.svg" alt="1594·ADRS" class="panel-logo" width="16" height="16" />
-      <span class="header-title">Expressions</span>
+      <h1 class="header-title"><span class="sr-only">Graphing calculator: </span>Expressions</h1>
       <button
         type="button"
         class="header-help-btn header-theme"
@@ -861,7 +861,7 @@
         @defer (on immediate) {
           <app-solid-3d
             #solid3d
-            [spec]="solidToolState.spec()"
+            [spec]="solidToolState.resultSpec()"
             [pieces]="solidToolState.result()?.pieces ?? []"
             [sweepT]="solidToolState.sweepT()"
             [color]="solid3dColor()"

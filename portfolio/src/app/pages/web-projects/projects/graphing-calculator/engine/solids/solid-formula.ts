@@ -76,20 +76,20 @@ function diskChoice(
   spec: SolidSpec,
   piece: SolidPiece,
 ): { farIndex: number | null; nearIndex: number | null } {
+  if (piece.upperIndex === null || piece.lowerIndex === null) {
+    return { farIndex: piece.upperIndex ?? piece.lowerIndex, nearIndex: null };
+  }
   const k = spec.axis?.value ?? 0;
   const mid = 0.5 * (piece.a + piece.b);
 
-  const upperVal = piece.upperIndex === null ? k : safeEval(spec.curves[piece.upperIndex].fn, mid);
-  const lowerVal = piece.lowerIndex === null ? k : safeEval(spec.curves[piece.lowerIndex].fn, mid);
+  const upperVal = safeEval(spec.curves[piece.upperIndex].fn, mid);
+  const lowerVal = safeEval(spec.curves[piece.lowerIndex].fn, mid);
   const upperDist = Math.abs(upperVal - k);
   const lowerDist = Math.abs(lowerVal - k);
   const farIsUpper =
     Number.isFinite(upperDist) && Number.isFinite(lowerDist) ? upperDist >= lowerDist : true;
 
-  // The baseline (null) is exactly the axis value k, so (baseline − k) is
-  // structurally zero, not merely numerically close - omit the r² term
-  // entirely rather than relying on sub()'s literal-zero detection.
-  // An axis inside [L, U] also has r = 0 (the union, see sliceArea).
+  // An axis inside [L, U] has r = 0 (the union, see sliceArea).
   const axisInside = Math.min(upperVal, lowerVal) <= k && k <= Math.max(upperVal, lowerVal);
   return {
     farIndex: farIsUpper ? piece.upperIndex : piece.lowerIndex,

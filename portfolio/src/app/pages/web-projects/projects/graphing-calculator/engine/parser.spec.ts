@@ -761,6 +761,10 @@ describe('f^-1 and pasted Unicode operators', () => {
     expect(evaluate(parse('tan^-1(1)'), {})).toBeCloseTo(Math.PI / 4, 15);
   });
 
+  it.each(['sec', 'csc', 'cot'])('%s^-1(x) is rejected instead of read as a reciprocal', (name) => {
+    expect(() => parse(`${name}^-1(2)`)).toThrow(/not supported/);
+  });
+
   it('sin(x)^-1 stays the reciprocal', () => {
     expect(evaluate(parse('sin(x)^-1'), { x: 1 })).toBeCloseTo(1 / Math.sin(1), 15);
   });
