@@ -2,7 +2,6 @@ import {
   Directive,
   signal,
   output,
-  input,
   ElementRef,
   inject,
   OnInit,
@@ -23,7 +22,6 @@ export class RevealOnScroll implements OnInit, OnDestroy {
   private observer?: IntersectionObserver;
   private hideTimerId: ReturnType<typeof setTimeout> | null = null;
 
-  threshold = input(0.15);
   revealed = signal(false);
   hiding = signal(false);
   visible = output<void>();
@@ -60,7 +58,8 @@ export class RevealOnScroll implements OnInit, OnDestroy {
           }
         });
       },
-      { threshold: this.threshold() },
+      // Not a ratio threshold: a section taller than ~7 viewports would never reach it.
+      { rootMargin: '0px 0px -15% 0px' },
     );
 
     this.observer.observe(this.el.nativeElement);

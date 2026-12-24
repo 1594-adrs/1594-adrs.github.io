@@ -204,6 +204,17 @@
       .boot-loader.is-filling .boot-loader-fill {
         transform: none;
       }
+      /* Not in animations.css: the hero starts at opacity 0 and that sheet is deferred. */
+      @keyframes fadeInUp {
+        from {
+          opacity: 0;
+          transform: translateY(30px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
       @media print {
         .boot-loader {
           display: none !important;
