@@ -4,7 +4,7 @@ on:
   push:
     branches: ['main']
   pull_request:
-    branches: ['main']
+    branches: ['main', 'develop']
   workflow_dispatch:
 
 permissions:
@@ -20,11 +20,11 @@ jobs:
     permissions:
       contents: read
       pages: write # configure-pages / upload-pages-artifact; id-token stays out of the job that runs npm scripts
-    env:
-      ANGULAR_CLI: npx ng
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # gen-seo.mjs reads each page's last commit date for the sitemap
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
