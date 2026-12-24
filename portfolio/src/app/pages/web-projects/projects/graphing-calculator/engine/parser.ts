@@ -589,8 +589,13 @@ class Parser {
           this.expect('rparen');
           this.countNode();
           const inverse = INVERSE_OF_POWER_MINUS_ONE[name];
-          if (inverse && power.type === 'NumberLiteral' && power.value === -1) {
-            return { type: 'FunctionCall', name: inverse, arg };
+          if (power.type === 'NumberLiteral' && power.value === -1) {
+            if (inverse) return { type: 'FunctionCall', name: inverse, arg };
+            if (name === 'sec' || name === 'csc' || name === 'cot') {
+              throw new ParseError(
+                `${name}^-1 is not supported: use 1/${name}(…) for the reciprocal`,
+              );
+            }
           }
           return { type: 'PoweredFunctionCall', name, arg, power };
         }

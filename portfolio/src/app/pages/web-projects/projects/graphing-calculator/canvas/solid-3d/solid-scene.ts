@@ -325,15 +325,28 @@ export class SolidScene {
 
   /**
    * PNG data URL of a print view: a fixed three-quarter camera with the axis of revolution
-   * running across the image, an opaque solid and no grid. The interactive view is restored.
+   * running across the image, the whole solid opaque on white and no grid. The interactive view
+   * is restored, also when the render fails. Null when the GPU cannot deliver the image.
    */
-  snapshotPng(width: number, height: number): string {
+  snapshotPng(width: number, height: number): string | null {
+    const gl = this.renderer.getContext();
+    if (this.isDisposed || gl.isContextLost()) return null;
+
     const position = this.camera.position.clone();
-    const inset = this.bottomInset;
+    const target = this.target.clone();
+    const { minDist, maxDist, framedRadius, extent, bottomInset } = this;
+    const { far } = this.camera;
     const pixelRatio = this.renderer.getPixelRatio();
+    const background = this.scene.background;
     const materials = this.solidPieceMeshes.map((m) => m.material as MeshPhongMaterial);
-    const opacities = materials.map((m) => m.opacity);
-    const colors = materials.map((m) => m.color.clone());
+    const saved = materials.map((m) => ({
+      opacity: m.opacity,
+      color: m.color.clone(),
+      clippingPlanes: m.clippingPlanes,
+    }));
+    const axisScale = this.axisLine?.scale.clone();
+    const axisColor = (this.axisLine?.material as LineDashedMaterial | undefined)?.color;
+    const savedAxisColor = axisColor?.getHex();
     const wireMaterial = new LineBasicMaterial({
       color: 0x1d2129,
       transparent: true,
@@ -342,57 +355,72 @@ export class SolidScene {
     const wires = this.solidPieceMeshes.map(
       (m) => new LineSegments(new EdgesGeometry(m.geometry, 25), wireMaterial),
     );
-
-    const axisScale = this.axisLine?.scale.clone();
-    this.grid.visible = false;
-    this.axes.visible = false;
-    for (const m of materials) {
-      m.opacity = 1;
-      m.color.setHex(0x8db4e6);
-    }
-    for (const w of wires) this.scene.add(w);
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.bottomInset = 0;
-    this.updateViewOffset();
-    const dir =
-      this.axisOrientation === 'vertical' ? new Vector3(1, 0.35, 0.6) : new Vector3(0.35, 0.6, 1);
-    this.camera.position.copy(this.target).add(dir.normalize());
-    this.frameSolid(true);
-    if (this.axisLine) {
-      const along = (3 * this.framedRadius) / 24;
-      if (this.axisOrientation === 'horizontal') this.axisLine.scale.set(along, 1, 1);
-      else this.axisLine.scale.set(1, along, 1);
-    }
     const headlight = new DirectionalLight(0xffffff, 0.8);
-    headlight.position.copy(this.camera.position);
-    headlight.target.position.copy(this.target);
-    this.scene.add(headlight, headlight.target);
-    this.render();
-    this.scene.remove(headlight, headlight.target);
-    headlight.dispose();
-    const url = this.renderer.domElement.toDataURL('image/png');
 
-    for (const w of wires) {
-      this.scene.remove(w);
-      w.geometry.dispose();
+    try {
+      this.scene.background = new Color(0xffffff);
+      axisColor?.setHex(0x1d2129);
+      this.grid.visible = false;
+      this.axes.visible = false;
+      if (this.sliceMesh) this.sliceMesh.visible = false;
+      for (const m of materials) {
+        m.opacity = 1;
+        m.color.setHex(0x8db4e6);
+        m.clippingPlanes = [];
+      }
+      for (const w of wires) this.scene.add(w);
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.bottomInset = 0;
+      this.updateViewOffset();
+      const dir =
+        this.axisOrientation === 'vertical' ? new Vector3(1, 0.35, 0.6) : new Vector3(0.35, 0.6, 1);
+      this.camera.position.copy(this.target).add(dir.normalize());
+      this.frameSolid(true);
+      if (this.axisLine) {
+        const along = (3 * this.framedRadius) / 24;
+        if (this.axisOrientation === 'horizontal') this.axisLine.scale.set(along, 1, 1);
+        else this.axisLine.scale.set(1, along, 1);
+      }
+      headlight.position.copy(this.camera.position);
+      headlight.target.position.copy(this.target);
+      this.scene.add(headlight, headlight.target);
+      this.render();
+      const complete =
+        !gl.isContextLost() && gl.drawingBufferWidth === width && gl.drawingBufferHeight === height;
+      return complete ? this.renderer.domElement.toDataURL('image/png') : null;
+    } catch {
+      return null;
+    } finally {
+      this.scene.remove(headlight, headlight.target);
+      headlight.dispose();
+      for (const w of wires) {
+        this.scene.remove(w);
+        w.geometry.dispose();
+      }
+      wireMaterial.dispose();
+      this.scene.background = background;
+      if (savedAxisColor !== undefined) axisColor?.setHex(savedAxisColor);
+      this.grid.visible = true;
+      this.axes.visible = true;
+      if (this.sliceMesh) this.sliceMesh.visible = true;
+      materials.forEach((m, i) => {
+        m.opacity = saved[i].opacity;
+        m.color.copy(saved[i].color);
+        m.clippingPlanes = saved[i].clippingPlanes;
+      });
+      this.target.copy(target);
+      Object.assign(this, { minDist, maxDist, framedRadius, extent, bottomInset });
+      this.applyExtent();
+      if (axisScale) this.axisLine?.scale.copy(axisScale);
+      this.camera.far = far;
+      this.camera.position.copy(position);
+      this.camera.lookAt(this.target);
+      this.renderer.setPixelRatio(pixelRatio);
+      this.resize(this.canvasSize.w, this.canvasSize.h);
+      if (!gl.isContextLost()) this.render();
     }
-    wireMaterial.dispose();
-    this.grid.visible = true;
-    this.axes.visible = true;
-    if (axisScale) this.axisLine?.scale.copy(axisScale);
-    materials.forEach((m, i) => {
-      m.opacity = opacities[i];
-      m.color.copy(colors[i]);
-    });
-    this.renderer.setPixelRatio(pixelRatio);
-    this.bottomInset = inset;
-    this.camera.position.copy(position);
-    this.camera.lookAt(this.target);
-    this.resize(this.canvasSize.w, this.canvasSize.h);
-    this.render();
-    return url;
   }
 
   private readonly _spherical = new Spherical();
