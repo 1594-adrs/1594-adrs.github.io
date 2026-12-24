@@ -39,7 +39,9 @@ describe('ContactSection', () => {
   it('primary CTA opens Gmail compose in a new tab, addressed to the profile email', () => {
     const fixture = TestBed.createComponent(ContactSection);
     fixture.detectChanges();
-    const cta = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('.btn-primary')!;
+    const cta = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      '.btn-primary',
+    )!;
     expect(cta.getAttribute('href')).toBe(EMAIL_COMPOSE_URL);
     expect(EMAIL_COMPOSE_URL).toContain('mail.google.com');
     expect(EMAIL_COMPOSE_URL).toContain(encodeURIComponent(PROFILE.email));
