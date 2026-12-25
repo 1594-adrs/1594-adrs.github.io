@@ -41,15 +41,25 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
   const { a, b, curves } = spec;
   const span = Math.max(1e-9, b - a);
   const points: number[] = [];
+  const addCrossings = (f: (t: number) => number, g: (t: number) => number): void => {
+    for (const p of findIntersections([f, g], a, b)) {
+      if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
+    }
+  };
 
-  if (curves.length >= 2) {
-    // Pair by pair: one joint call merges crossings of different pairs closer than 2h, which loses
-    // a breakpoint and makes the formula terms drift from the computed volume.
+  // Pair by pair: a joint call merges crossings of different pairs closer than 2h, losing one.
+  for (let i = 0; i < curves.length; i++) {
+    for (let j = i + 1; j < curves.length; j++) addCrossings(curves[i].fn, curves[j].fn);
+  }
+
+  if (spec.method === 'disk-washer' && spec.axis && curves.length >= 2) {
+    // Washer terms fix the axis side and the far curve per piece: split wherever either can change.
+    const k = spec.axis.value;
     for (let i = 0; i < curves.length; i++) {
+      addCrossings(curves[i].fn, () => k);
       for (let j = i + 1; j < curves.length; j++) {
-        for (const p of findIntersections([curves[i].fn, curves[j].fn], a, b)) {
-          if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
-        }
+        const fj = curves[j].fn;
+        addCrossings(curves[i].fn, (t) => 2 * k - fj(t));
       }
     }
   }
@@ -58,11 +68,7 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
     // A single curve is ordered against the baseline y = 0: split where it crosses it so the
     // (U - L) of every piece keeps one sign (y = x^2 - 1 is negative on (-1, 1) and positive
     // outside), keeping the displayed formula terms equal to the computed integrand.
-    if (curves.length === 1) {
-      for (const p of findIntersections([curves[0].fn, () => 0], a, b)) {
-        if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
-      }
-    }
+    if (curves.length === 1) addCrossings(curves[0].fn, () => 0);
     if (spec.axis) {
       const k = spec.axis.value;
       if (k > a + span * EPS && k < b - span * EPS) points.push(k);
@@ -177,6 +183,18 @@ export function computePieces(spec: SolidSpec): SolidPiece[] {
 
 function findPieceIndex(pieces: SolidPiece[], t: number): number {
   if (pieces.length === 0) return -1;
+  // A shared endpoint belongs to the earlier piece.
+  let lo = 0;
+  let hi = pieces.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pieces[mid].a - EPS <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  if (t >= pieces[lo].a - EPS && t <= pieces[lo].b + EPS) {
+    while (lo > 0 && t <= pieces[lo - 1].b + EPS && t >= pieces[lo - 1].a - EPS) lo--;
+    return lo;
+  }
   for (let i = 0; i < pieces.length; i++) {
     const p = pieces[i];
     if (t >= p.a - EPS && t <= p.b + EPS) return i;

@@ -4,15 +4,15 @@ on:
   push:
     branches: ['main']
   pull_request:
-    branches: ['main']
+    branches: ['main', 'develop']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: 'pages'
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -20,11 +20,11 @@ jobs:
     permissions:
       contents: read
       pages: write # configure-pages / upload-pages-artifact; id-token stays out of the job that runs npm scripts
-    env:
-      ANGULAR_CLI: npx ng
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # gen-seo.mjs reads each page's last commit date for the sitemap
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -36,6 +36,10 @@ jobs:
       - name: Install dependencies
         working-directory: portfolio
         run: npm ci
+
+      - name: Audit production dependencies
+        working-directory: portfolio
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         working-directory: portfolio
@@ -50,9 +54,11 @@ jobs:
         run: npm run build
 
       - name: Setup Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: portfolio/dist/portfolio/browser

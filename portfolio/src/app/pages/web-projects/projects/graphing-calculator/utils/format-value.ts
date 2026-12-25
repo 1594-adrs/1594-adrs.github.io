@@ -12,3 +12,9 @@ export function formatValue(v: number): string {
     .replace(/(\.\d*?)0+$/, '$1')
     .replace(/\.$/, '');
 }
+
+/** `toFixed` without the "-0.000" a tiny negative rounds to. */
+export function formatFixed(v: number, digits = 3): string {
+  const s = v.toFixed(digits);
+  return /^-0\.?0*$/.test(s) ? s.slice(1) : s;
+}

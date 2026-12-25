@@ -136,4 +136,23 @@ describe('computeSurfaceArea', () => {
     };
     expect(computeSurfaceArea(spec, computePieces(spec))).toBeNull();
   });
+
+  const sinK = (k: number): SolidSpec => ({
+    method: 'disk-washer',
+    variable: 'x',
+    curves: [curve((x) => Math.sin(k * x))],
+    a: 0,
+    b: Math.PI,
+    axis: { orientation: 'horizontal', value: 0 },
+  });
+
+  it('keeps refining every part of a fast oscillation: sin(300x) on [0,pi] -> ~1885.10', () => {
+    const area = computeSurfaceArea(sinK(300), computePieces(sinK(300)));
+    expect(area).not.toBeNull();
+    expect(relErr(area!, 1885.1)).toBeLessThan(1e-5);
+  });
+
+  it('returns null instead of a wrong value when the budget cannot resolve the oscillation', () => {
+    expect(computeSurfaceArea(sinK(3000), computePieces(sinK(3000)))).toBeNull();
+  });
 });

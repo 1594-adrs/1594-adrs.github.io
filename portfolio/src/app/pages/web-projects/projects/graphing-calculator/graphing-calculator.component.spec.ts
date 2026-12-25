@@ -1,15 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { GraphingCalculatorComponent } from './graphing-calculator.component';
 import { evalExpression, evaluate } from './engine/evaluator';
-import { buildShareHash, extractShareFragment, parseShareState } from './state/share-state';
+import {
+  buildShareHash,
+  extractShareFragment,
+  parseShareState,
+  serializeShareState,
+  type ShareState,
+} from './state/share-state';
 import { MAX_CURVE_ROWS, MAX_SLIDER_ROWS } from './models/calculator.models';
 import { FUNCTION_COLORS } from './utils/color';
 import { LIGHT_PALETTE } from './canvas/palette';
+import { PEEK_SHEET_PX, UiLayoutState, sheetHeightPx } from './state/ui-layout.state';
 
 describe('GraphingCalculatorComponent', () => {
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [GraphingCalculatorComponent],
       providers: [provideRouter([])],
@@ -18,6 +26,7 @@ describe('GraphingCalculatorComponent', () => {
 
   afterEach(() => {
     window.location.hash = '';
+    localStorage.clear();
   });
 
   it('restores functions/viewport from an initial #s= share hash on load', () => {
@@ -60,7 +69,7 @@ describe('GraphingCalculatorComponent', () => {
     expect(comp.shareNotice()).toContain('Ignored an invalid share link');
   });
 
-  it('ignores a crafted link with a 1e16 viewport and keeps the default state', () => {
+  it('opens a link with a 1e16 viewport at the default view, keeping its rows', () => {
     window.location.hash = buildShareHash({
       v: 1,
       functions: [{ raw: 'x', color: '#ff6b35', visible: true }],
@@ -70,10 +79,26 @@ describe('GraphingCalculatorComponent', () => {
     const fixture = TestBed.createComponent(GraphingCalculatorComponent);
     fixture.detectChanges();
     const comp = fixture.componentInstance;
-    expect(comp.functions()[0].raw).toBe('sin(x)');
+    expect(comp.functions()[0].raw).toBe('x');
     expect(comp.viewport.xMax).toBeLessThan(1e3);
-    expect(comp.shareNotice()).toContain('Ignored an invalid share link');
+    expect(comp.shareNotice()).not.toContain('Ignored');
     expect(window.location.hash).toBe('');
+  });
+
+  it('keeps the rows on reload after zooming out past a 1e9-wide view', () => {
+    const first = TestBed.createComponent(GraphingCalculatorComponent);
+    first.detectChanges();
+    const comp = first.componentInstance;
+    comp.updateExpression(0, 'x^2');
+    comp.paramSliders.flush();
+    for (let i = 0; i < 90; i++) comp.zoomOut();
+    expect(comp.viewport.xMax - comp.viewport.xMin).toBeGreaterThan(2e9);
+    (comp as unknown as { saveNow(): void }).saveNow();
+    first.destroy();
+    const again = TestBed.createComponent(GraphingCalculatorComponent);
+    again.detectChanges();
+    expect(again.componentInstance.functions()[0].raw).toBe('x^2');
+    expect(again.componentInstance.viewport.xMax).toBeGreaterThan(1e9);
   });
 
   it('drops a malformed solid tool but still restores functions and binds the app', () => {
@@ -256,7 +281,7 @@ describe('GraphingCalculatorComponent', () => {
     comp.addFunction();
     comp.updateExpression(1, 'x^2+y^2-4=0');
     comp.toggleSolidTool();
-    comp.solidToolState.toggleCurve(1);
+    expect(comp.solidToolState.curveIndices()).toEqual([1]);
     comp.solidToolState.setA('-2');
     comp.solidToolState.setB('2');
     const spec = comp.solidToolState.spec();
@@ -272,7 +297,7 @@ describe('GraphingCalculatorComponent', () => {
     comp.addFunction();
     comp.updateExpression(1, 'x^2+y^2-4=0');
     comp.toggleSolidTool();
-    comp.solidToolState.toggleCurve(1);
+    expect(comp.solidToolState.curveIndices()).toEqual([1]);
     comp.solidToolState.setA('-2');
     comp.solidToolState.setB('2');
     const result = comp.solidToolState.result();
@@ -1029,7 +1054,7 @@ describe('GraphingCalculatorComponent', () => {
         expect(comp.canUseWithTools(comp.functions()[0])).toBe(true);
         comp.toggleSolidTool();
         const st = comp.solidToolState;
-        st.toggleCurve(0);
+        expect(st.curveIndices()).toEqual([0]);
         st.setA('-2');
         st.setB('2');
         expect(st.spec()!.curves[0].fn(0)).toBeCloseTo(-2, 9);
@@ -1040,7 +1065,7 @@ describe('GraphingCalculatorComponent', () => {
         const comp = setup('x = sqrt(y) {0 <= y <= 4}');
         comp.toggleSolidTool();
         const st = comp.solidToolState;
-        st.toggleCurve(0);
+        expect(st.curveIndices()).toEqual([0]);
         expect(st.variable()).toBe('y');
         expect([st.aText(), st.bText()]).toEqual(['0', '4']);
         expect(st.result()!.volume).toBeCloseTo(8 * Math.PI, 4);
@@ -1053,13 +1078,14 @@ describe('GraphingCalculatorComponent', () => {
   });
 
   describe('canvas theme and export', () => {
-    it('the print toggle sets the class, aria-pressed, the 3D colour and redraws', async () => {
+    it('the theme toggle sets data-theme, aria-pressed, the 3D colour and redraws', async () => {
       const fixture = TestBed.createComponent(GraphingCalculatorComponent);
       fixture.detectChanges();
       await fixture.whenStable();
       const comp = fixture.componentInstance;
       const el = fixture.nativeElement as HTMLElement;
-      const button = el.querySelector('button[aria-label="Print colors"]') as HTMLButtonElement;
+      const button = el.querySelector('button[aria-label="Dark theme"]') as HTMLButtonElement;
+      expect(button.getAttribute('aria-pressed')).toBe('true');
       const dark3d = comp.solid3dColor();
       const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame');
       (comp as unknown as { renderRequested: boolean }).renderRequested = false;
@@ -1069,12 +1095,14 @@ describe('GraphingCalculatorComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(el.querySelector('.canvas-container')!.classList).toContain('canvas-light');
-      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(document.documentElement.dataset['theme']).toBe('light');
+      expect(button.getAttribute('aria-pressed')).toBe('false');
       expect(comp.canvasTheme.palette()).toBe(LIGHT_PALETTE);
       expect(comp.solid3dColor()).toBe(LIGHT_PALETTE.curve(comp.solidColor()));
       expect(comp.solid3dColor()).not.toBe(dark3d);
       expect(rafSpy).toHaveBeenCalled();
+      const shared = (comp as unknown as { buildShareState(): object }).buildShareState();
+      expect(shared).not.toHaveProperty('theme');
     });
 
     it('says why Download PNG did nothing while the 3D view is not ready', () => {
@@ -1082,12 +1110,381 @@ describe('GraphingCalculatorComponent', () => {
       comp.addFunction();
       comp.updateExpression(1, 'x^2+y^2-4=0');
       comp.toggleSolidTool();
-      comp.solidToolState.toggleCurve(1);
+      expect(comp.solidToolState.curveIndices()).toEqual([1]);
       comp.solidToolState.setA('-2');
       comp.solidToolState.setB('2');
       comp.show3DSolid.set(true);
       comp.exportPng();
       expect(comp.shareNotice()).toBe('The 3D view is not ready to export.');
     });
+  });
+
+  describe('undo, autosave and share links', () => {
+    const AUTOSAVE_KEY = 'graphing-calculator:autosave';
+    const stateWith = (raw: string) => ({
+      v: 3,
+      functions: [{ raw, color: '#ff6b35', visible: true }],
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+      tool: { active: null },
+    });
+    const savedRaw = () => parseShareState(localStorage.getItem(AUTOSAVE_KEY)!)?.functions[0].raw;
+    const saveNow = (comp: GraphingCalculatorComponent) =>
+      (comp as unknown as { saveNow(): void }).saveNow();
+
+    it('restores the autosave when there is no link', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.functions()[0].raw).toBe('x^3');
+    });
+
+    it('a link opens over the autosave as an undo step and does not overwrite it unchanged', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      window.location.hash = buildShareHash(stateWith('cos(x)'));
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      expect(comp.functions()[0].raw).toBe('cos(x)');
+      expect(comp.shareNotice()).toContain('Undo brings back your previous work');
+
+      saveNow(comp);
+      expect(savedRaw()).toBe('x^3');
+
+      fixture.detectChanges();
+      expect(comp.history.canUndo()).toBe(true);
+      comp.undo();
+      expect(comp.functions()[0].raw).toBe('x^3');
+      comp.redo();
+      comp.updateExpression(0, 'cos(2x)');
+      comp.paramSliders.flush();
+      saveNow(comp);
+      expect(savedRaw()).toBe('cos(2x)');
+    });
+
+    it('an invalid link keeps the autosave', () => {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(stateWith('x^3')));
+      window.location.hash = '#s=not-valid-base64!!!';
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.functions()[0].raw).toBe('x^3');
+      expect(fixture.componentInstance.shareNotice()).toContain('Ignored an invalid share link');
+    });
+
+    it('drops a share fragment the router writes back after navigating', async () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      // The test platform's router never touches the real URL: put the fragment back by hand.
+      history.replaceState(null, '', buildShareHash(stateWith('x^3')));
+      await TestBed.inject(Router).navigateByUrl('/');
+      expect(window.location.hash).toBe('');
+      expect(fixture.componentInstance.functions()[0].raw).toBe('sin(x)');
+    });
+
+    it('the Undo and Redo buttons step through changes', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      const button = (name: string) =>
+        el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+      expect(button('Undo').disabled).toBe(true);
+      comp.updateExpression(0, 'x^2');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(button('Undo').disabled).toBe(false);
+      button('Undo').click();
+      fixture.detectChanges();
+      expect(comp.functions()[0].raw).toBe('sin(x)');
+      button('Redo').click();
+      expect(comp.functions()[0].raw).toBe('x^2');
+    });
+  });
+
+  describe('row feedback', () => {
+    it('hides a row error while typing and shows it on blur', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      comp.updateExpression(0, '2*');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(comp.functions()[0].error).toBeTruthy();
+      expect(el.querySelector('#fn-error-0')).toBeNull();
+      comp.onInputBlur();
+      fixture.detectChanges();
+      expect(el.querySelector('#fn-error-0')?.textContent).toContain('incomplete');
+    });
+
+    it('offers examples while every row is empty', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+      const examples = () =>
+        el.querySelectorAll<HTMLButtonElement>('[aria-label="Examples"] button');
+      expect(examples().length).toBe(0);
+      comp.updateExpression(0, '');
+      comp.paramSliders.flush();
+      fixture.detectChanges();
+      expect(examples().length).toBe(3);
+      examples()[0].click();
+      comp.paramSliders.flush();
+      expect(comp.functions()[0].raw).toBe('x^2 + y^2 = 4');
+    });
+
+    it('the integral tool integrates the curve picked in its radio group', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      comp.updateExpression(0, 'y=x^2');
+      comp.addFunction();
+      comp.updateExpression(1, 'y=x+1');
+      comp.paramSliders.flush();
+      comp.activateIntegral();
+      fixture.detectChanges();
+      const radios = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+        '[aria-label="Curve to integrate"] input[type="radio"]',
+      );
+      expect(radios.length).toBe(2);
+      expect(radios[0].checked).toBe(true);
+      radios[1].click();
+      expect(comp.activeIntegral()!.fnIndex).toBe(1);
+    });
+
+    it('the default end of a polar range follows the angle unit', () => {
+      const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance;
+      expect(comp.turnText()).toBe('2*pi');
+      comp.toggleAngleUnit();
+      expect(comp.turnText()).toBe('360');
+    });
+  });
+
+  describe('state and flow fixes', () => {
+    const flush = (comp: GraphingCalculatorComponent) => comp.paramSliders.flush();
+    const setup = (...raws: string[]) => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      raws.forEach((raw, i) => {
+        if (i > 0) comp.addFunction();
+        comp.updateExpression(i, raw);
+      });
+      flush(comp);
+      fixture.detectChanges();
+      return { fixture, comp };
+    };
+    const share = (comp: GraphingCalculatorComponent) =>
+      (comp as unknown as { buildShareState(): ShareState }).buildShareState();
+
+    it('θ/t ranges survive share links, autosave and undo/redo', () => {
+      const { fixture, comp } = setup('r=t', '(cos(t), sin(t))');
+      comp.updateParamRange(0, 'thetaMax', '10');
+      comp.updateParamRange(1, 'tMin', '-pi');
+      fixture.detectChanges();
+      const shared = parseShareState(serializeShareState(share(comp)))!;
+      expect(shared.functions[0].thetaMax).toBe('10');
+      expect(shared.functions[1].tMin).toBe('-pi');
+
+      comp.history.checkpoint();
+      comp.addFunction();
+      fixture.detectChanges();
+      comp.undo();
+      expect(comp.functions()[0].thetaMax).toBe('10');
+      comp.redo();
+      expect(comp.functions()[0].thetaMax).toBe('10');
+      expect(comp.functions()[1].tMin).toBe('-pi');
+
+      (comp as unknown as { saveNow(): void }).saveNow();
+      fixture.destroy();
+      const again = TestBed.createComponent(GraphingCalculatorComponent);
+      again.detectChanges();
+      expect(again.componentInstance.functions()[0].thetaMax).toBe('10');
+    });
+
+    it('a range edit is an undo step', () => {
+      const { fixture, comp } = setup('r=t');
+      comp.history.checkpoint();
+      comp.updateParamRange(0, 'thetaMax', 'pi');
+      fixture.detectChanges();
+      expect(comp.history.canUndo()).toBe(true);
+      comp.undo();
+      expect(comp.functions()[0].thetaMax).toBeUndefined();
+    });
+
+    it('converts typed θ/t ranges with the angle unit, but not a brace domain', () => {
+      const { comp } = setup('r=2cos(t)', '(cos(t), sin(t))', 'r=1 {0<=t<=pi}');
+      comp.updateParamRange(0, 'thetaMax', 'pi');
+      comp.updateParamRange(1, 'tMin', '-pi/2');
+      comp.toggleAngleUnit();
+      expect(comp.functions()[0].thetaMax).toBe('180');
+      expect(comp.functions()[1].tMin).toBe('-90');
+      expect(comp.functions()[2].thetaMax).not.toBe('180');
+      comp.toggleAngleUnit();
+      expect(comp.functions()[0].thetaMax).toBe('pi');
+      expect(comp.functions()[1].tMin).toBe('-pi/2');
+    });
+
+    it('an invalid θ max shows an error and the default range is used', () => {
+      const { comp } = setup('r=t');
+      comp.updateParamRange(0, 'thetaMax', 'a*b*c');
+      const fn = comp.functions()[0];
+      expect(comp.paramRangeError(fn, 'thetaMax')).toContain('Enter a number');
+      expect(comp.paramRangeError(fn, 'thetaMin')).toBeNull();
+      expect((comp as any).evalRange(fn.thetaMax, 7)).toBe(7);
+    });
+
+    it('evaluates r(θ) for polar rows, skips implicit rows and flags an invalid point', () => {
+      const { comp } = setup('r=1+cos(t)', 'x^2+y^2=1', 'x^2+1');
+      expect(comp.evalResults()).toEqual([
+        { fnIndex: 0, color: comp.functions()[0].color, label: 'f1: r(θ = 0)', value: '2' },
+        { fnIndex: 2, color: comp.functions()[2].color, label: 'f3(0)', value: '1' },
+      ]);
+      expect(comp.evalPointError()).toBeNull();
+      comp.evalPoint.set('a*b*c');
+      expect(comp.evalResults()).toEqual([]);
+      expect(comp.evalPointError()).toContain('Enter a number');
+    });
+
+    it('an invalid or empty integral bound hides the stale result', () => {
+      const { comp } = setup('x^2');
+      comp.activateIntegral();
+      comp.updateIntegralA('0');
+      comp.updateIntegralB('1');
+      expect(comp.results().length).toBeGreaterThan(0);
+      comp.updateIntegralB('x');
+      expect(comp.results()).toEqual([]);
+      expect(comp.limitError('integralB')).toBeTruthy();
+      comp.updateIntegralB('');
+      expect(comp.results()).toEqual([]);
+      comp.updateIntegralB('3');
+      expect(comp.results()[0].value).toContain('9');
+    });
+
+    it('an invalid area bound hides the stale result; a > b shows no centroid', () => {
+      const { comp } = setup('x^2');
+      comp.activateMultiArea();
+      comp.updateMultiAreaA('1');
+      comp.updateMultiAreaB('2');
+      expect(comp.results().some((r) => r.label === 'Centroid')).toBe(true);
+      comp.updateMultiAreaB('infinity');
+      expect(comp.results()).toEqual([]);
+      comp.updateMultiAreaB('0');
+      expect(comp.results().some((r) => r.label === 'Centroid')).toBe(false);
+    });
+
+    it('identical curves give a zero-area centroid text, not "undefined"', () => {
+      const { comp } = setup('x', 'x');
+      comp.activateMultiArea();
+      comp.updateMultiAreaA('0');
+      comp.updateMultiAreaB('1');
+      const c = comp.results().find((r) => r.label === 'Centroid');
+      expect(c?.value).toBe('none (the region has zero area)');
+    });
+
+    it('the area tool says which branch of an implicit conic it uses', () => {
+      const { comp } = setup('x^2+y^2=1');
+      comp.activateMultiArea();
+      const notes = comp.results()[0].notes ?? [];
+      expect(notes.some((n) => /^f1 is an implicit curve: only its branch y = /.test(n))).toBe(
+        true,
+      );
+    });
+
+    it('a link that forces a curve type the text cannot take reads the text as typed', () => {
+      window.location.hash = buildShareHash({
+        v: 3,
+        functions: [
+          { raw: 'x^2+y^2=1', color: '#ff6b35', visible: true, mode: 'explicit' },
+          { raw: 'x=y^2', color: '#00ff88', visible: true, mode: 'implicit' },
+        ],
+        viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+        tool: { active: null },
+      });
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const [circle, forced] = fixture.componentInstance.functions();
+      expect(circle.modeOverride).toBeUndefined();
+      expect(circle.mode).toBe('implicit');
+      expect(circle.error).toBeNull();
+      expect(forced.modeOverride).toBe('implicit');
+      expect(forced.mode).toBe('implicit');
+    });
+
+    it('editing a row resets the points-of-interest cursor', () => {
+      const { fixture, comp } = setup('x^2-1');
+      comp.interactionState.setPoints([
+        { x: -1, y: 0, label: 'a' },
+        { x: 0, y: -1, label: 'b' },
+        { x: 1, y: 0, label: 'c' },
+      ] as never);
+      comp.interactionState.activeIndex.set(1);
+      comp.updateExpression(0, '(x-1)*(x-2)*(x-3)');
+      flush(comp);
+      fixture.detectChanges();
+      expect(comp.interactionState.activeIndex()).toBeNull();
+    });
+
+    it('drops the 3D view flag when the solid has no result', () => {
+      const { fixture, comp } = setup('sqrt(x)');
+      comp.toggleSolidTool();
+      comp.solidToolState.setA('0');
+      comp.solidToolState.setB('4');
+      comp.show3DSolid.set(true);
+      fixture.detectChanges();
+      expect(comp.show3DSolid()).toBe(true);
+      comp.solidToolState.setB('-5');
+      fixture.detectChanges();
+      expect(comp.show3DSolid()).toBe(false);
+    });
+
+    it('keeps the sheet-inset shift proportional to the canvas height on resize', () => {
+      const { comp } = setup('x');
+      const c = comp as any;
+      const parent = c.canvasRef().nativeElement.parentElement as HTMLElement;
+      const size = (w: number, h: number) => {
+        Object.defineProperty(parent, 'clientWidth', { configurable: true, value: w });
+        Object.defineProperty(parent, 'clientHeight', { configurable: true, value: h });
+        c.measureCanvas();
+      };
+      size(390, 844);
+      const v = comp.viewport;
+      const u = 20 / 390;
+      v.xMin = -10;
+      v.xMax = 10;
+      v.yMin = (-844 / 2) * u;
+      v.yMax = (844 / 2) * u;
+      v.shiftForBottomInset(0, 0.5, 390, 844);
+      c.appliedInsetFrac = 0.5;
+      c.targetInsetFrac = () => 0.5;
+      size(844, 390);
+      expect((v.yMin + v.yMax) / 2).toBeCloseTo(-(0.5 * 390 * u) / 2, 9);
+      size(390, 844);
+      expect((v.yMin + v.yMax) / 2).toBeCloseTo(-(0.5 * 844 * u) / 2, 9);
+    });
+
+    it('does not take the sheet inset as applied before the canvas has a size', () => {
+      const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance as any;
+      comp.targetInsetFrac = () => 0.16;
+      comp.syncSheetInset();
+      expect(comp.appliedInsetFrac).toBe(0);
+    });
+  });
+});
+
+describe('bottom sheet geometry', () => {
+  it('keeps the peek at a fixed height that fits the layout', () => {
+    expect(sheetHeightPx('peek', 800)).toBe(PEEK_SHEET_PX);
+    expect(sheetHeightPx('peek', 100)).toBe(100);
+    expect(sheetHeightPx('half', 800)).toBe(400);
+    expect(sheetHeightPx('full', 1000)).toBeCloseTo(920);
+  });
+
+  it('re-centres for the peek height and caps the larger snaps at half', () => {
+    const ui = TestBed.runInInjectionContext(() => new UiLayoutState());
+    expect(ui.sheetCoverFraction(PEEK_SHEET_PX * 4)).toBeCloseTo(0.25);
+    expect(ui.sheetCoverFraction(0)).toBe(0);
+    ui.setSheet('full');
+    expect(ui.sheetCoverFraction(800)).toBe(0.5);
   });
 });

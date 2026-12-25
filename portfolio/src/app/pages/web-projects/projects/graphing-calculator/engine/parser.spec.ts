@@ -729,3 +729,54 @@ describe('if() and chained comparisons', () => {
     expect(chain).toMatchObject({ type: 'FunctionCallMultiArg', name: 'if' });
   });
 });
+
+describe('implicit multiplication into functions and constants', () => {
+  it.each<[string, number, number]>([
+    ['xsin(x)', 2, 2 * Math.sin(2)],
+    ['2xcos(x)', 2, 4 * Math.cos(2)],
+    ['xln(x)', 2, 2 * Math.log(2)],
+    ['xe^x', 2, 2 * Math.exp(2)],
+    ['xe^(-x)', 2, 2 * Math.exp(-2)],
+    ['ex', 2, 2 * Math.E],
+    ['xpi', 2, 2 * Math.PI],
+    ['xexp(x)', 1, Math.E],
+    ['xsin^2(x)', 2, 2 * Math.sin(2) ** 2],
+    ['tsinh(t)', 1, Math.sinh(1)],
+  ])('%s at x = %d', (src, x, want) => {
+    expect(evaluate(parse(src), { x, t: x })).toBeCloseTo(want, 12);
+  });
+
+  it('keeps runs that are not a clean split intact', () => {
+    for (const src of ['sinx', 'theta', 'sect', 'foo']) {
+      expect(parse(src)).toEqual({ type: 'Variable', name: src });
+    }
+    expect(parse('exp(x)')).toMatchObject({ type: 'FunctionCall', name: 'exp' });
+  });
+});
+
+describe('f^-1 and pasted Unicode operators', () => {
+  it('sin^-1(x) is asin(x), as in the LaTeX bridge', () => {
+    expect(parse('sin^-1(0.5)')).toEqual(parse('asin(0.5)'));
+    expect(parse('cosh^(-1)(2)')).toEqual(parse('acosh(2)'));
+    expect(evaluate(parse('tan^-1(1)'), {})).toBeCloseTo(Math.PI / 4, 15);
+  });
+
+  it.each(['sec', 'csc', 'cot'])('%s^-1(x) is rejected instead of read as a reciprocal', (name) => {
+    expect(() => parse(`${name}^-1(2)`)).toThrow(/not supported/);
+  });
+
+  it('sin(x)^-1 stays the reciprocal', () => {
+    expect(evaluate(parse('sin(x)^-1'), { x: 1 })).toBeCloseTo(1 / Math.sin(1), 15);
+  });
+
+  it.each<[string, string]>([
+    ['x² − 1', 'x^2 - 1'],
+    ['2 × x', '2 * x'],
+    ['2·x', '2*x'],
+    ['x ÷ 4', 'x / 4'],
+    ['x³', 'x^3'],
+    ['√(x)', 'sqrt(x)'],
+  ])('%s parses like %s', (unicode, ascii) => {
+    expect(evaluate(parse(unicode), { x: 3 })).toBe(evaluate(parse(ascii), { x: 3 }));
+  });
+});

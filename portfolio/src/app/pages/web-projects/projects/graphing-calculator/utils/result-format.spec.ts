@@ -7,6 +7,7 @@ import {
   areaLabel,
   areaLimitNotes,
   limitErrorMessage,
+  polarTracedTwice,
   regionAreaText,
   sumRegions,
   tableToCsv,
@@ -124,5 +125,21 @@ describe('describePolarArea', () => {
     const [row] = describePolarArea('r = 2', 3, 0, { value: 1, error: 0, status: 'ok' });
     expect(row.label).toContain('r² dθ');
     expect(row.notes?.[0]).toContain('reversed');
+  });
+});
+
+describe('polarTracedTwice', () => {
+  const TAU = 2 * Math.PI;
+  it('flags circles and odd roses over a full turn only', () => {
+    expect(polarTracedTwice((t) => 2 * Math.cos(t), 0, TAU)).toBe(true);
+    expect(polarTracedTwice((t) => Math.cos(3 * t), 0, TAU)).toBe(true);
+    expect(polarTracedTwice((t) => 2 * Math.cos(t), 0, Math.PI)).toBe(false);
+  });
+
+  it('leaves curves drawn once alone', () => {
+    expect(polarTracedTwice((t) => 2 * Math.cos(2 * t), 0, TAU)).toBe(false);
+    expect(polarTracedTwice((t) => 1 + Math.cos(t), 0, TAU)).toBe(false);
+    expect(polarTracedTwice(() => 2, 0, TAU)).toBe(false);
+    expect(polarTracedTwice(() => 0, 0, TAU)).toBe(false);
   });
 });

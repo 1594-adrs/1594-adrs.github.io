@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  detectAsymptotes,
-  canHaveHorizontalAsymptote,
-  canHaveObliqueAsymptote,
-} from './asymptote-detector';
+import { detectAsymptotes } from './asymptote-detector';
 import { parse } from './parser';
 import { compileExpression, evaluate } from './evaluator';
 import { domainBounds } from './domain';
@@ -172,14 +168,14 @@ describe('detectAsymptotes memoization', () => {
   });
 
   it('re-detects at full resolution after zooming far in, instead of reusing a stale coarse result', () => {
-    // 1/(x - 500.5): at the wide [-1000, 1000] request, the padded sweep samples on
+    // 1 + 1/(x - 500.5): at the wide [-1000, 1000] request, the padded sweep samples on
     // whole-integer x (padXMin = -1000 - 3000 = -4000, step = 1), so the two samples
-    // straddling the pole (500 and 501) each land exactly 0.5 away from it — giving
-    // |f| = 2 on both sides with a sign change but no >100 jump, which detectVertical
-    // doesn't treat as a pole. The wide call is expected to miss it.
+    // straddling the pole (500 and 501) give -1 and 3: a sign change but no jump 100 times
+    // the curve's typical size (~1), which detectVertical doesn't treat as a pole. The wide
+    // call is expected to miss it.
     const c = 500.5;
-    const fn = (x: number) => 1 / (x - c);
-    const ast = parse('1/(x-500.5)');
+    const fn = (x: number) => 1 + 1 / (x - c);
+    const ast = parse('1+1/(x-500.5)');
 
     const wide = detectAsymptotes(fn, -1000, 1000, ast);
     expect(wide.some((a) => a.type === 'vertical' && Math.abs(a.value - c) < 0.5)).toBe(false);
@@ -266,5 +262,100 @@ describe('asymptote-detector: piecewise if()', () => {
       expect(inside[0]).toBeCloseTo(2, 6);
       expect(verticals('1/(x-2)', '-5 <= x <= 1')).toEqual([]);
     });
+  });
+});
+
+describe('asymptote-detector: shapes and accuracy', () => {
+  const eqs = (src: string, a: number, b: number) => {
+    const ast = parse(src);
+    const f = compileExpression(ast);
+    return detectAsymptotes((x) => f(x, 0), a, b, ast).map((s) => s.equation);
+  };
+
+  it.each([
+    ['1/x', -1, 1, ['x = 0']],
+    ['1/(x-1)', 0, 3, ['x = 1']],
+    ['1/sin(x)', -7, 7, ['x = -6.2832', 'x = -3.1416', 'x = 0', 'x = 3.1416', 'x = 6.2832']],
+  ] as const)('a pole on a sample node is reported once: %s on [%d, %d]', (src, a, b, want) => {
+    expect(eqs(src, a, b).filter((e) => e.startsWith('x'))).toEqual(want);
+  });
+
+  it.each([
+    ['tan(x)/1000', -5, 5, ['x = -4.7124', 'x = -1.5708', 'x = 1.5708', 'x = 4.7124']],
+    ['0.001/(x-1.2345)', -10, 10, ['x = 1.2345']],
+  ] as const)('a small-amplitude pole is found: %s', (src, a, b, want) => {
+    expect(eqs(src, a, b).filter((e) => e.startsWith('x'))).toEqual(want);
+  });
+
+  it.each([
+    ['e^x', ['y = 0']],
+    ['exp(x)', ['y = 0']],
+    ['e^(-x^2)', ['y = 0']],
+    ['2^x', ['y = 0']],
+    ['atan(x)', ['y = 1.5708', 'y = -1.5708']],
+    ['tanh(x)', ['y = 1', 'y = -1']],
+    ['sin(1/x)', ['y = 0']],
+    ['sqrt(x^2+1)', ['y = x', 'y = -x']],
+    ['x+sqrt(x^2+1)', ['y = 0', 'y = 2x']],
+    ['atan(x)+x', ['y = x + 1.5708', 'y = x - 1.5708']],
+  ])('non-rational %s has %j', (src, want) => {
+    expect(eqs(src, -10, 10)).toEqual(want);
+  });
+
+  it.each(['5', 'x/abs(x)', 'ln(x)+1000', 'x^0.01', 'x+sin(x)', 'x^0.9', 'abs(x)'])(
+    '%s has no horizontal or oblique asymptote',
+    (src) => {
+      expect(eqs(src, -10, 10).filter((e) => e.startsWith('y'))).toEqual([]);
+    },
+  );
+
+  it('sin(x) + 0.1x on [0, 2pi] (fit nodes on multiples of pi) has no oblique', () => {
+    expect(eqs('sin(x)+0.1x', 0, 2 * Math.PI)).toEqual([]);
+  });
+
+  it.each([
+    ['(x^2+1)/x', -1, 1, 1, 0],
+    ['(x^2+5)/x', -1, 1, 1, 0],
+    ['(x^2+1)/(x-1)', -5, 5, 1, 1],
+    ['x^3/(x^2+1)', -10, 10, 1, 0],
+    ['(2x^2-3x+1)/(x+2)', -10, 10, 2, -7],
+  ] as const)('oblique of %s on [%d, %d] is y = %dx + %d to 1e-6', (src, a, b, m, c) => {
+    const ast = parse(src);
+    const f = compileExpression(ast);
+    const ob = detectAsymptotes((x) => f(x, 0), a, b, ast).filter((s) => s.type === 'oblique');
+    expect(ob).toHaveLength(1);
+    expect(Math.abs(ob[0].value - m)).toBeLessThan(1e-6);
+    expect(Math.abs(ob[0].intercept! - c)).toBeLessThan(1e-6);
+  });
+
+  it('labels the oblique without "1x" or "+ -"', () => {
+    expect(eqs('(x^2+1)/(x-1)', -5, 5)).toContain('y = x + 1');
+    expect(eqs('(2x^2-3x+1)/(x+2)', -10, 10)).toContain('y = 2x - 7');
+  });
+});
+
+describe('vertical asymptotes vs double overflow', () => {
+  const verticals = (src: string, lo: number, hi: number) => {
+    const ast = parse(src);
+    const c = compileExpression(ast);
+    return detectAsymptotes((x) => c(x, 0), lo, hi, ast)
+      .filter((a) => a.type === 'vertical')
+      .map((a) => a.value);
+  };
+
+  it('draws none where a finite function only overflows: e^(x^2), e^x', () => {
+    expect(verticals('e^(x^2)', -30, 30)).toEqual([]);
+    expect(verticals('e^x', 0, 1000)).toEqual([]);
+  });
+
+  it('puts the asymptote of e^(1/x) at 0, not where it overflows (x = 1/709.78)', () => {
+    const v = verticals('e^(1/x)', -3, 3);
+    expect(v.length).toBe(1);
+    expect(Math.abs(v[0])).toBeLessThan(1e-9);
+  });
+
+  it('keeps poles whose own overflow is only ULPs wide: 1/x^2, 1/(x-1)^2', () => {
+    expect(verticals('1/x^2', -10, 10).map((v) => Math.abs(v) < 1e-9)).toEqual([true]);
+    expect(verticals('1/(x-1)^2', -7, 13)).toEqual([1]);
   });
 });

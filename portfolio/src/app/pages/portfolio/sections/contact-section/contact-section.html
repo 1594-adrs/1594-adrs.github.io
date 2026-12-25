@@ -81,7 +81,9 @@
         <p class="contact-mailapp">
           Prefer another client? <a [href]="'mailto:' + profile.email">Open in your mail app</a>
         </p>
-        <p class="sr-only" aria-live="polite">{{ copied() ? 'Email address copied to clipboard' : '' }}</p>
+        <p class="sr-only" aria-live="polite">
+          {{ copied() ? 'Email address copied to clipboard' : '' }}
+        </p>
       </div>
     </div>
   </div>

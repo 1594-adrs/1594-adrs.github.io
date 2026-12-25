@@ -382,11 +382,26 @@ export function validateSolidSpec(spec: SolidSpec): SolidIssue[] {
     const blocking = spec.method === 'shell' && shellAxisSplit(spec) === 'partial';
     issues.push({
       code: 'axis-inside-region',
-      severity: blocking ? 'error' : 'warning',
+      severity: blocking ? 'error' : 'info',
       message: blocking
         ? SHELL_AXIS_OVERLAP_MESSAGE
-        : 'The axis passes through the region — the solid may overlap itself.',
+        : 'The axis passes through the region: the volume counts the overlap of both sides once, and the surface area is not shown.',
       field: 'axis',
+    });
+  }
+
+  if (
+    spec.method === 'disk-washer' &&
+    spec.axis &&
+    spec.axis.value !== 0 &&
+    spec.curves.length === 1
+  ) {
+    const line = spec.variable === 'x' ? 'y' : 'x';
+    issues.push({
+      code: 'single-curve-region',
+      severity: 'info',
+      message: `With one curve the region lies between ${spec.curves[0].label} and the axis ${line} = ${Number(spec.axis.value.toPrecision(6))}. Add ${line} = 0 as a second curve to bound it by the ${spec.variable}-axis instead.`,
+      field: 'curves',
     });
   }
 

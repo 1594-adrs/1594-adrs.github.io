@@ -166,13 +166,31 @@ export function computePointsOfInterest(
   b: number,
 ): PointOfInterest[] {
   const points: PointOfInterest[] = [];
+  const parts = new Map<PointOfInterest, Map<string, string[]>>();
   const tol = (b - a) * 1e-9;
+  const add = (x: number, y: number, kind: string, name: string) => {
+    let same = points.find(
+      (q) => Math.abs(q.x - x) <= tol && Math.abs(q.y - y) <= 1e-9 * Math.max(1, Math.abs(y)),
+    );
+    if (!same) {
+      same = { x, y, label: '' };
+      points.push(same);
+      parts.set(same, new Map());
+    } else if (y === 0) {
+      // An exact root beats a refined extremum's -2.6e-23 for the shared coordinates.
+      [same.x, same.y] = [x, y];
+    }
+    const byKind = parts.get(same)!;
+    const names = byKind.get(kind) ?? [];
+    if (!names.includes(name)) names.push(name);
+    byKind.set(kind, names);
+  };
   const excluded = (c: NamedCurve, x: number) => atExcludedEdge(x, c.domain, tol);
 
   for (const curve of curves) {
     for (const cp of findCriticalPoints(curve.fn, a, b)) {
       if (excluded(curve, cp.x)) continue;
-      points.push({ x: cp.x, y: cp.y, label: `${cp.kind} of ${curve.label}` });
+      add(cp.x, cp.y, cp.kind, curve.label);
     }
   }
 
@@ -181,9 +199,18 @@ export function computePointsOfInterest(
     for (const pt of findIntersections(evalFns, a, b)) {
       if (pt.functionIndices.some((i) => excluded(curves[i], pt.x))) continue;
       const names = pt.functionIndices.map((i) => curves[i].label).join(' & ');
-      points.push({ x: pt.x, y: pt.y, label: `${names} intersection` });
+      add(pt.x, pt.y, 'intersection', names);
     }
   }
 
+  for (const point of points) {
+    point.label = [...parts.get(point)!]
+      .map(([kind, names]) =>
+        kind === 'intersection'
+          ? names.map((n) => `${n} intersection`).join(', ')
+          : `${kind} of ${names.join(' & ')}`,
+      )
+      .join(', ');
+  }
   return points;
 }

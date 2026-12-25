@@ -3,14 +3,22 @@ import { Injectable, Signal, computed, signal } from '@angular/core';
 /** Mobile bottom-sheet snap position. Desktop ignores this (fixed sidebar). */
 export type SheetSnap = 'peek' | 'half' | 'full';
 
-/** Fraction of the canvas height the bottom sheet covers at each snap. Mirrors the `.panel.snap-*`
- *  heights in the component CSS; `full` is capped at half because the user is then editing
- *  expressions and the plot only needs to stay roughly centred in what remains. */
-const SHEET_COVER_FRACTION: Record<SheetSnap, number> = {
-  peek: 0.16,
-  half: 0.5,
-  full: 0.5,
-};
+/** Where the panel is a bottom sheet over the canvas; mirrors the component CSS media queries. */
+export const SHEET_MEDIA = '(max-width: 768px) and (min-height: 501px)';
+
+/** Mirrors `.kb-open > .panel` in the component CSS: max(55%, min(260px, 100%)). */
+export function keyboardSheetFraction(layoutHeight: number): number {
+  return layoutHeight > 0 ? Math.max(0.55, Math.min(260 / layoutHeight, 1)) : 1;
+}
+
+/** Mirrors `--peek-h` in the component CSS. */
+export const PEEK_SHEET_PX = 176;
+
+/** Sheet height at a snap for a layout of the given height (`.panel.snap-*` in the component CSS). */
+export function sheetHeightPx(snap: SheetSnap, layoutHeight: number): number {
+  if (snap === 'peek') return Math.min(PEEK_SHEET_PX, layoutHeight);
+  return layoutHeight * (snap === 'half' ? 0.5 : 0.92);
+}
 
 /** Which tool panel is open in the tab bar. 'none' means the "Graph" tab (no panel). */
 export type ToolTab = 'none' | 'integral' | 'area' | 'solids' | 'conics' | 'calculus';
@@ -52,8 +60,12 @@ export class UiLayoutState {
     });
   }
 
-  /** Covered fraction of the canvas by the sheet (0..1), ignoring whether the layout is mobile. */
-  sheetCoverFraction = computed(() => SHEET_COVER_FRACTION[this.sheetSnap()]);
+  /** `full` is capped at half: the user is editing and the plot only needs to stay roughly centred. */
+  sheetCoverFraction(layoutHeight: number): number {
+    const snap = this.sheetSnap();
+    if (snap !== 'peek') return 0.5;
+    return layoutHeight > 0 ? Math.min(1, PEEK_SHEET_PX / layoutHeight) : 0;
+  }
 
   cycleSheet(): void {
     this.sheetSnap.update((s) => (s === 'peek' ? 'half' : s === 'half' ? 'full' : 'peek'));

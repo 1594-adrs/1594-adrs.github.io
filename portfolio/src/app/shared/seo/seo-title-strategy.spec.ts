@@ -69,8 +69,19 @@ describe('SeoTitleStrategy', () => {
     expect(script).toBeTruthy();
     const parsed = JSON.parse(script!.textContent ?? '{}');
     expect(parsed['@type']).toBe('SoftwareApplication');
+    expect(parsed.author).toEqual({ '@id': `${SITE.url}/#person` });
+    expect(parsed.description).toBe(PAGE_META['calculator'].description);
 
+    strategy.updateTitle(snapshotWithMeta('webProjects'));
+    expect(document.getElementById('ld-json-page')).toBeNull();
+  });
+
+  it('adds the ProfilePage node only on the home page', () => {
     strategy.updateTitle(snapshotWithMeta('home'));
+    const parsed = JSON.parse(document.getElementById('ld-json-page')?.textContent ?? '{}');
+    expect(parsed['@type']).toBe('ProfilePage');
+
+    strategy.updateTitle(snapshotWithMeta(undefined));
     expect(document.getElementById('ld-json-page')).toBeNull();
   });
 

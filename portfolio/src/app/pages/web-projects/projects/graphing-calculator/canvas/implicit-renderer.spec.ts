@@ -68,6 +68,10 @@ describe('evalImplicit', () => {
     expect(evalImplicit((x, y) => Infinity, 0, 0)).toBe(1e8);
   });
 
+  it('should return -CLAMP for -Infinity', () => {
+    expect(evalImplicit((x, y) => -Infinity, 0, 0)).toBe(-1e8);
+  });
+
   it('should keep NaN (no curve there)', () => {
     expect(evalImplicit((x, y) => NaN, 0, 0)).toBeNaN();
   });
@@ -297,5 +301,121 @@ describe('drawImplicitCurve (real renderer)', () => {
     expect(ctx.beginPath).toHaveBeenCalledTimes(1);
     expect(ctx.moveTo.mock.calls.length).toBeGreaterThan(0);
     expect(ctx.stroke).toHaveBeenCalledWith();
+  });
+});
+
+describe('drawImplicitCurve contour quality', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function segments(
+    vp: Viewport,
+    fn: (x: number, y: number) => number,
+    w: number,
+    h: number,
+    coarse = false,
+  ): number[][] {
+    vi.stubGlobal('Path2D', undefined);
+    const segs: number[][] = [];
+    let from: number[] = [];
+    const ctx = {
+      beginPath() {},
+      stroke() {},
+      moveTo(x: number, y: number) {
+        from = [x, y];
+      },
+      lineTo(x: number, y: number) {
+        segs.push([from[0], from[1], x, y]);
+        from = [x, y];
+      },
+    };
+    drawImplicitCurve(ctx as unknown as CanvasRenderingContext2D, vp, fn, '#fff', w, h, coarse);
+    return segs;
+  }
+
+  it('draws no segments along the poles of 1/x + 1/y = 1', () => {
+    const fn = (x: number, y: number) => 1 / x + 1 / y - 1;
+    for (const vp of [
+      new Viewport(-10, 10, -6.67, 6.67),
+      new Viewport(-10.013, 9.987, -6.671, 6.669),
+    ]) {
+      const segs = segments(vp, fn, 1200, 800);
+      const [ox, oy] = vp.worldToScreen(0, 0, 1200, 800);
+      const nearOrigin = (x: number, y: number) => Math.hypot(x - ox, y - oy) < 8;
+      const onAxis = segs.filter(
+        ([x0, y0, x1, y1]) =>
+          !nearOrigin(x0, y0) &&
+          ((Math.abs(x0 - ox) < 4 && Math.abs(x1 - ox) < 4) ||
+            (Math.abs(y0 - oy) < 4 && Math.abs(y1 - oy) < 4)),
+      );
+      expect(segs.length).toBeGreaterThan(100);
+      expect(onAxis.length).toBe(0);
+    }
+  });
+
+  it('refines the idle contour beyond the gesture grid on wide canvases', () => {
+    const vp = new Viewport(-10, 10, -5.625, 5.625);
+    const fn = (x: number, y: number) => x * x + y * y - 1;
+    const coarse = segments(vp, fn, 1920, 1080, true);
+    const idle = segments(vp, fn, 1920, 1080);
+    expect(idle.length).toBeGreaterThan(coarse.length * 2);
+    const maxChordError = (segs: number[][]) =>
+      Math.max(
+        ...segs.map(([x0, y0, x1, y1]) => {
+          const [wx, wy] = vp.screenToWorld((x0 + x1) / 2, (y0 + y1) / 2, 1920, 1080);
+          return Math.abs(Math.hypot(wx, wy) - 1);
+        }),
+      );
+    expect(maxChordError(idle)).toBeLessThan(maxChordError(coarse) / 2);
+  });
+
+  it('does not reuse the gesture contour once idle when both use the capped grid', () => {
+    const vp = new Viewport(-10, 10, -10, 10);
+    const fn = (x: number, y: number) => x * x + y * y - 1;
+    const coarse = segments(vp, fn, 1800, 1800, true).length;
+    expect(segments(vp, fn, 1800, 1800).length).toBeGreaterThan(coarse * 2);
+  });
+
+  it('chains a closed curve into a single subpath so a dash pattern runs along it', () => {
+    vi.stubGlobal('Path2D', undefined);
+    const ctx = { beginPath() {}, stroke() {}, moveTo: vi.fn(), lineTo: vi.fn() };
+    const fn = (x: number, y: number) => x * x + y * y - 4;
+    drawImplicitCurve(
+      ctx as unknown as CanvasRenderingContext2D,
+      new Viewport(),
+      fn,
+      '#fff',
+      400,
+      300,
+    );
+    expect(ctx.moveTo).toHaveBeenCalledTimes(1);
+    expect(ctx.lineTo.mock.calls.length).toBeGreaterThan(100);
+  });
+
+  it('skips sub-cell refinement when the contour is denser than the grid', () => {
+    vi.stubGlobal('Path2D', undefined);
+    const ctx = { beginPath() {}, stroke() {}, moveTo() {}, lineTo() {} };
+    let evals = 0;
+    const fn = (x: number, y: number) => (evals++, Math.sin(x * x + y * y) - 0.5);
+    const vp = new Viewport(-100, 100, -85, 85);
+    drawImplicitCurve(ctx as unknown as CanvasRenderingContext2D, vp, fn, '#fff', 1060, 900);
+    expect(evals).toBe(401 * 401);
+  });
+
+  it('still refines a sparse contour on the capped grid', () => {
+    let evals = 0;
+    const fn = (x: number, y: number) => (evals++, x * x + y * y - 1);
+    segments(new Viewport(-10, 10, -8.5, 8.5), fn, 1060, 900);
+    expect(evals).toBeGreaterThan(401 * 401);
+  });
+
+  it('resolves a saddle cell by its centre value', () => {
+    const vp = new Viewport(-1.003, 0.997, -1.002, 0.998);
+    const segs = segments(vp, (x, y) => x * y - 1e-9, 400, 300);
+    const wrongQuadrant = segs.filter(([x0, y0, x1, y1]) => {
+      const [wx, wy] = vp.screenToWorld((x0 + x1) / 2, (y0 + y1) / 2, 400, 300);
+      return wx * wy < -1e-8;
+    });
+    expect(segs.length).toBeGreaterThan(0);
+    expect(wrongQuadrant.length).toBe(0);
   });
 });

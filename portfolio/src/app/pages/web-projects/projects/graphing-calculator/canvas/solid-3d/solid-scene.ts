@@ -20,6 +20,9 @@ import {
   BufferGeometry,
   Box3,
   Sphere,
+  EdgesGeometry,
+  LineSegments,
+  LineBasicMaterial,
 } from 'three';
 import type { AxisLine } from '../../engine/solids/solid.types';
 import { DARK_PALETTE, type ScenePalette } from '../palette';
@@ -170,15 +173,16 @@ export class SolidScene {
   private frameSolid(force = false): void {
     const box = new Box3();
     for (const mesh of this.solidPieceMeshes) box.expandByObject(mesh);
-    const hasBounds = !box.isEmpty();
-    const radius = hasBounds ? Math.max(box.getBoundingSphere(new Sphere()).radius, 0.5) : 0;
+    const sphereRadius = box.isEmpty() ? NaN : box.getBoundingSphere(new Sphere()).radius;
+    const hasBounds = Number.isFinite(sphereRadius);
+    const radius = hasBounds ? Math.max(sphereRadius, 0.5) : 0;
     this.extent = hasBounds ? Math.max(radius * 2.5, 2) : 10;
     this.applyExtent();
     const ratio = this.framedRadius > 0 ? radius / this.framedRadius : 0;
     if (!force && this.framedRadius > 0 && ratio > 0.8 && ratio < 1.25) return;
 
     const dir = this.camera.position.clone().sub(this.target);
-    if (dir.lengthSq() === 0) dir.set(4, 3, 4);
+    if (!(dir.lengthSq() > 0 && Number.isFinite(dir.lengthSq()))) dir.set(4, 3, 4);
     dir.normalize();
     if (!hasBounds) {
       this.target.set(0, 0, 0);
@@ -319,6 +323,106 @@ export class SolidScene {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * PNG data URL of a print view: a fixed three-quarter camera with the axis of revolution
+   * running across the image, the whole solid opaque on white and no grid. The interactive view
+   * is restored, also when the render fails. Null when the GPU cannot deliver the image.
+   */
+  snapshotPng(width: number, height: number): string | null {
+    const gl = this.renderer.getContext();
+    if (this.isDisposed || gl.isContextLost()) return null;
+
+    const position = this.camera.position.clone();
+    const target = this.target.clone();
+    const { minDist, maxDist, framedRadius, extent, bottomInset } = this;
+    const { far } = this.camera;
+    const pixelRatio = this.renderer.getPixelRatio();
+    const background = this.scene.background;
+    const materials = this.solidPieceMeshes.map((m) => m.material as MeshPhongMaterial);
+    const saved = materials.map((m) => ({
+      opacity: m.opacity,
+      color: m.color.clone(),
+      clippingPlanes: m.clippingPlanes,
+    }));
+    const axisScale = this.axisLine?.scale.clone();
+    const axisColor = (this.axisLine?.material as LineDashedMaterial | undefined)?.color;
+    const savedAxisColor = axisColor?.getHex();
+    const wireMaterial = new LineBasicMaterial({
+      color: 0x1d2129,
+      transparent: true,
+      opacity: 0.7,
+    });
+    const wires = this.solidPieceMeshes.map(
+      (m) => new LineSegments(new EdgesGeometry(m.geometry, 25), wireMaterial),
+    );
+    const headlight = new DirectionalLight(0xffffff, 0.8);
+
+    try {
+      this.scene.background = new Color(0xffffff);
+      axisColor?.setHex(0x1d2129);
+      this.grid.visible = false;
+      this.axes.visible = false;
+      if (this.sliceMesh) this.sliceMesh.visible = false;
+      for (const m of materials) {
+        m.opacity = 1;
+        m.color.setHex(0x8db4e6);
+        m.clippingPlanes = [];
+      }
+      for (const w of wires) this.scene.add(w);
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.bottomInset = 0;
+      this.updateViewOffset();
+      const dir =
+        this.axisOrientation === 'vertical' ? new Vector3(1, 0.35, 0.6) : new Vector3(0.35, 0.6, 1);
+      this.camera.position.copy(this.target).add(dir.normalize());
+      this.frameSolid(true);
+      if (this.axisLine) {
+        const along = (3 * this.framedRadius) / 24;
+        if (this.axisOrientation === 'horizontal') this.axisLine.scale.set(along, 1, 1);
+        else this.axisLine.scale.set(1, along, 1);
+      }
+      headlight.position.copy(this.camera.position);
+      headlight.target.position.copy(this.target);
+      this.scene.add(headlight, headlight.target);
+      this.render();
+      const complete =
+        !gl.isContextLost() && gl.drawingBufferWidth === width && gl.drawingBufferHeight === height;
+      return complete ? this.renderer.domElement.toDataURL('image/png') : null;
+    } catch {
+      return null;
+    } finally {
+      this.scene.remove(headlight, headlight.target);
+      headlight.dispose();
+      for (const w of wires) {
+        this.scene.remove(w);
+        w.geometry.dispose();
+      }
+      wireMaterial.dispose();
+      this.scene.background = background;
+      if (savedAxisColor !== undefined) axisColor?.setHex(savedAxisColor);
+      this.grid.visible = true;
+      this.axes.visible = true;
+      if (this.sliceMesh) this.sliceMesh.visible = true;
+      materials.forEach((m, i) => {
+        m.opacity = saved[i].opacity;
+        m.color.copy(saved[i].color);
+        m.clippingPlanes = saved[i].clippingPlanes;
+      });
+      this.target.copy(target);
+      Object.assign(this, { minDist, maxDist, framedRadius, extent, bottomInset });
+      this.applyExtent();
+      if (axisScale) this.axisLine?.scale.copy(axisScale);
+      this.camera.far = far;
+      this.camera.position.copy(position);
+      this.camera.lookAt(this.target);
+      this.renderer.setPixelRatio(pixelRatio);
+      this.resize(this.canvasSize.w, this.canvasSize.h);
+      if (!gl.isContextLost()) this.render();
+    }
+  }
+
   private readonly _spherical = new Spherical();
 
   rotateCamera(deltaX: number, deltaY: number): void {
@@ -330,12 +434,18 @@ export class SolidScene {
     this.camera.lookAt(this.target);
   }
 
+  resetView(): void {
+    this.camera.position.copy(this.target).add(new Vector3(4, 3, 4));
+    this.frameSolid(true);
+  }
+
+  /** Positive delta (wheel down, '-', pinch in) moves the camera away. */
   zoomCamera(delta: number): void {
     const offset = this.camera.position.clone().sub(this.target);
     const dist = offset.length();
     // Step scales with distance so zooming feels the same for small and large solids.
     const step = delta * 0.01 * (dist / Math.hypot(4, 3, 4));
-    const newDist = Math.max(this.minDist, Math.min(this.maxDist, dist - step));
+    const newDist = Math.max(this.minDist, Math.min(this.maxDist, dist + step));
     this.camera.position.copy(this.target).add(offset.normalize().multiplyScalar(newDist));
   }
 

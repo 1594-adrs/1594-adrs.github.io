@@ -1,9 +1,9 @@
 import { integrateAdaptive } from '../quadrature';
 import { computePieces, pieceOrderMatchesEnvelope, sliceArea } from './solid-integrand';
-import { buildTerms } from './solid-formula';
+import { buildTerms, termsMatchSliceArea } from './solid-formula';
 import { recognizeExact } from './solid-exact';
 import { computeSurfaceArea } from './solid-surface';
-import { SHELL_AXIS_OVERLAP_MESSAGE, shellAxisSplit } from './solid-validation';
+import { SHELL_AXIS_OVERLAP_MESSAGE, axisInsideRegion, shellAxisSplit } from './solid-validation';
 import type { SolidIssue, SolidIssueCode, SolidResult, SolidSpec } from './solid.types';
 
 export { recognizeExact } from './solid-exact';
@@ -157,14 +157,40 @@ export function computeSolid(spec: SolidSpec): SolidResult {
       });
     }
 
+    // 1-2 curves: the volume and surface do not depend on the piece order, but the formula does.
+    const staleTerms = !failed && !staleOrder && !termsMatchSliceArea(spec, pieces, area);
+    if (staleTerms) {
+      issues.push({
+        code: 'inaccurate',
+        severity: 'warning',
+        message:
+          'Some curve crossings were missed (too many oscillations): the volume is valid, but the formula is not shown.',
+      });
+    }
+
     const surfaceArea =
       failed || inaccurate || staleOrder ? null : computeSurfaceArea(spec, pieces);
+    if (
+      surfaceArea === null &&
+      !failed &&
+      !inaccurate &&
+      !staleOrder &&
+      spec.method !== 'cross-section' &&
+      !axisInsideRegion(spec)
+    ) {
+      issues.push({
+        code: 'inaccurate',
+        severity: 'warning',
+        message:
+          'The surface area is not shown: it could not be computed accurately for this curve (too many oscillations or undefined points).',
+      });
+    }
 
     return {
       volume: failed ? null : volume,
       errorEstimate,
       exact: failed || inaccurate ? null : recognizeExact(volume),
-      terms: staleOrder ? [] : terms,
+      terms: staleOrder || staleTerms ? [] : terms,
       pieces,
       sliceArea: area,
       issues,

@@ -14,10 +14,53 @@
   /* >=3:1 against --color-bg-dark (#0a0a0f); measured 3.16:1 — use for
      .btn, tags and interactive outlines that must stay perceivable. */
   --color-border-control: #5c5c8c;
+  --color-border-subtle: rgba(255, 255, 255, 0.1);
   --color-glow: rgba(0, 255, 136, 0.25);
   --color-glow-10: rgba(0, 255, 136, 0.1);
   --color-glow-15: rgba(0, 255, 136, 0.15);
   --color-glow-20: rgba(0, 255, 136, 0.2);
   --color-iris-green: #008844;
   --color-iris-dark: #004422;
+  --color-on-primary: #0a0a0f;
+  --color-surface-faint: rgba(255, 255, 255, 0.02);
+  --color-surface-fill: rgba(255, 255, 255, 0.03);
+  --color-surface-hover: rgba(255, 255, 255, 0.05);
+  --color-glass: rgba(10, 10, 15, 0.88);
+  --color-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* Set on <html> only while the graphing calculator is mounted; the portfolio stays dark. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Text tokens >=4.5:1 and --color-border-control >=3:1 on both #f4f6f9 and #fff. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-primary: #006f40;
+  --color-secondary: #006e99;
+  --color-corruption: #c4002f;
+  --color-warning: #8a5300;
+  --color-bg-dark: #f4f6f9;
+  --color-bg-card: #ffffff;
+  --color-canvas-bg: #ffffff;
+  --color-text: #1d2129;
+  --color-text-muted: #4f5666;
+  --color-text-subtle: #5c6270;
+  --color-border: #d5d9e0;
+  --color-border-hover: #aeb5c1;
+  --color-border-control: #7d8596;
+  --color-border-subtle: rgba(29, 33, 41, 0.18);
+  --color-glow: rgba(0, 111, 64, 0.2);
+  --color-glow-10: rgba(0, 111, 64, 0.06);
+  --color-glow-15: rgba(0, 111, 64, 0.09);
+  --color-glow-20: rgba(0, 111, 64, 0.14);
+  --color-iris-green: #b5e8d0;
+  --color-iris-dark: #d6f2e5;
+  --color-on-primary: #ffffff;
+  --color-surface-faint: rgba(29, 33, 41, 0.025);
+  --color-surface-fill: #ffffff;
+  --color-surface-hover: rgba(29, 33, 41, 0.05);
+  --color-glass: rgba(255, 255, 255, 0.92);
+  --color-shadow: rgba(29, 33, 41, 0.16);
 }

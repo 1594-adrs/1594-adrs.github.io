@@ -159,8 +159,8 @@ describe('solveIvp', () => {
     const t = performance.now();
     const [r] = solveIvp(fy('sin(1/(x-0.5))'), 0, 0, [2]);
     expect(performance.now() - t).toBeLessThan(2000);
-    // The integral is finite, but the steps collapse at x = 0.5: blow-up, not a guessed value.
-    expect(r.status).toBe('blow-up');
+    // The integral is finite, but the steps pile up at x = 0.5: no guessed value, and not a blow-up.
+    expect(r.status).toBe('step-limit');
     expect(r.value).toBeNaN();
   });
 
@@ -176,5 +176,21 @@ describe('solveIvp', () => {
   ] as const)('does not step over the bump of y′ = %s from x = %d', (f, x0, xs, want) => {
     const res = solveIvp(fy(f), x0, 0, xs);
     expectClose(res[res.length - 1], want, 1e-9);
+  });
+});
+
+describe('ODE messages and limits', () => {
+  it('explains a too-small fixed step without internal names', () => {
+    expect(() => stepIvp(fy('x - y'), 0, 1, 1e6, 'euler', 0.5)).toThrow(
+      /^Too many steps \(2000000,/,
+    );
+    expect(() => stepIvp(fy('y'), 0, 1, 0.1, 'euler', 1)).toThrow(/larger than the interval/);
+    expect(() => stepIvp(fy('y'), 0, 1, 1, 'euler', 0)).toThrow(/nonzero finite number/);
+  });
+
+  it('tells a step limit apart from a blow-up', () => {
+    expect(solveIvp(fy('x - y'), 0, 1, [10000])[0].status).toBe('step-limit');
+    expect(solveIvp(fy('-1000000*y + sin(x)'), 0, 1, [1000])[0].status).toBe('step-limit');
+    expect(solveIvp(fy('y^2'), 0, 1, [2])[0].status).toBe('blow-up');
   });
 });

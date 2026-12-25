@@ -34,12 +34,12 @@
             [attr.aria-label]="'Include f' + (opt.index + 1) + ' in the solid'"
             (change)="state.toggleCurve(opt.index)"
           />
-          <span class="color-swatch" [style.background]="opt.fn.color"></span>
+          <span class="color-swatch" [style.background]="curveColor(opt.fn.color)"></span>
           f{{ opt.index + 1 }}
         </label>
       }
     </div>
-    <p class="variable-readout">variable: d{{ state.variable() }}</p>
+    <p class="variable-readout">Integrating with respect to {{ state.variable() }}</p>
     @if (state.fieldErrors().curves) {
       <p class="field-error" role="alert">{{ state.fieldErrors().curves }}</p>
     }

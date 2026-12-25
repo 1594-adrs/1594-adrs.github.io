@@ -237,7 +237,7 @@ describe('validateSolidSpec', () => {
     expect(issues[0].message).toContain('1');
   });
 
-  it('only warns for a shell whose nested sides overlap: y=x^2 on [0,1] about x=0.5', () => {
+  it('only notes (info) for a shell whose nested sides overlap: y=x^2 on [0,1] about x=0.5', () => {
     const s = spec({
       method: 'shell',
       variable: 'x',
@@ -247,7 +247,7 @@ describe('validateSolidSpec', () => {
       b: 1,
     });
     expect(validateSolidSpec(s)).toEqual([
-      expect.objectContaining({ code: 'axis-inside-region', severity: 'warning', field: 'axis' }),
+      expect.objectContaining({ code: 'axis-inside-region', severity: 'info', field: 'axis' }),
     ]);
   });
 
@@ -265,7 +265,7 @@ describe('validateSolidSpec', () => {
     );
   });
 
-  it('only warns for a shell whose sides never overlap: y=x on [-1,1] about x=0', () => {
+  it('only notes (info) for a shell whose sides never overlap: y=x on [-1,1] about x=0', () => {
     const s = spec({
       method: 'shell',
       variable: 'x',
@@ -275,7 +275,7 @@ describe('validateSolidSpec', () => {
       b: 1,
     });
     expect(validateSolidSpec(s)).toEqual([
-      expect.objectContaining({ code: 'axis-inside-region', severity: 'warning', field: 'axis' }),
+      expect.objectContaining({ code: 'axis-inside-region', severity: 'info', field: 'axis' }),
     ]);
   });
 
@@ -299,7 +299,9 @@ describe('axisInsideRegion', () => {
     expect(axisInsideRegion(spec({ curves: band }))).toBe(true);
   });
   it('is false for a disk-washer axis outside the region or on the baseline of a single curve', () => {
-    expect(axisInsideRegion(spec({ curves: band, axis: { orientation: 'horizontal', value: 2 } }))).toBe(false);
+    expect(
+      axisInsideRegion(spec({ curves: band, axis: { orientation: 'horizontal', value: 2 } })),
+    ).toBe(false);
     expect(axisInsideRegion(spec({}))).toBe(false);
   });
   it('is true for a shell axis strictly inside (a, b) and false at an endpoint', () => {
@@ -310,7 +312,9 @@ describe('axisInsideRegion', () => {
   });
   it('is false without an axis or for cross-sections', () => {
     expect(axisInsideRegion(spec({ curves: band, axis: undefined }))).toBe(false);
-    expect(axisInsideRegion(spec({ curves: band, method: 'cross-section', shape: 'square' }))).toBe(false);
+    expect(axisInsideRegion(spec({ curves: band, method: 'cross-section', shape: 'square' }))).toBe(
+      false,
+    );
   });
 });
 
@@ -335,5 +339,40 @@ describe('curveModeMatchesVariable', () => {
     expect(curveModeMatchesVariable('implicit', 'x')).toBe(false);
     expect(curveModeMatchesVariable('parametric', 'x')).toBe(false);
     expect(curveModeMatchesVariable('polar', 'y')).toBe(false);
+  });
+});
+
+describe('validateSolidSpec region notes', () => {
+  it('says a single disk-washer curve is bounded by an axis y = k other than the x-axis', () => {
+    const issues = validateSolidSpec(
+      spec({
+        curves: [curve((x) => x * x)],
+        a: 0,
+        b: 1,
+        axis: { orientation: 'horizontal', value: 1 },
+      }),
+    );
+    expect(issues).toEqual([
+      expect.objectContaining({
+        code: 'single-curve-region',
+        severity: 'info',
+        message: expect.stringContaining('between f₁ and the axis y = 1'),
+      }),
+    ]);
+  });
+
+  it('reports an axis through a nested shell region as info, not a warning', () => {
+    const issues = validateSolidSpec(
+      spec({
+        method: 'shell',
+        curves: [curve((x) => 4 - x * x), curve(() => 0, 'f₂')],
+        a: -2,
+        b: 2,
+        axis: { orientation: 'vertical', value: 0 },
+      }),
+    );
+    expect(issues).toContainEqual(
+      expect.objectContaining({ code: 'axis-inside-region', severity: 'info' }),
+    );
   });
 });

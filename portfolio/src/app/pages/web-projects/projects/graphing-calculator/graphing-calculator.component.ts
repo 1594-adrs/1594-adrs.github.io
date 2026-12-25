@@ -1,12 +1,14 @@
 import {
   Component,
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   signal,
   computed,
   effect,
   afterRenderEffect,
+  afterNextRender,
   ElementRef,
+  Injector,
+  DestroyRef,
   viewChild,
   AfterViewInit,
   OnDestroy,
@@ -16,7 +18,8 @@ import {
   untracked,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Viewport } from './canvas/viewport';
 import { drawGrid, drawPolarGrid } from './canvas/grid-renderer';
 import { Solid3DComponent } from './canvas/solid-3d/solid-3d.component';
@@ -43,12 +46,7 @@ import { detectAsymptotes } from './engine/asymptote-detector';
 import { drawSolidRegion } from './canvas/solid-region-renderer';
 import { parse, lowercaseExponentWarning } from './engine/parser';
 import type { ExpressionNode } from './engine/parser';
-import {
-  evalExpression,
-  evaluate,
-  evalConstantExpression,
-  compileExpression,
-} from './engine/evaluator';
+import { evalExpression, evaluate, compileExpression } from './engine/evaluator';
 import { integrateAdaptive } from './engine/quadrature';
 import { areaSingle } from './engine/calculus';
 import { findIntersections } from './engine/intersection-finder';
@@ -102,24 +100,34 @@ import { SolidToolState } from './state/solid-tool.state';
 import { GraphInteractionState } from './state/graph-interaction.state';
 import { UiLayoutState } from './state/ui-layout.state';
 import { CalculusToolState, parseLimitPoint } from './state/calculus-tool.state';
-import { ParamSlidersState } from './state/param-sliders.state';
+import { ParamSlidersState, resolveRows } from './state/param-sliders.state';
+import { UndoHistory } from './state/undo-history';
+import { withRowId, type CalculatorRow } from './state/row-identity';
+import { friendlyExpressionError } from './utils/expression-error';
 import { IntegralExtrasState, centroidFor } from './state/integral-extras.state';
 import { CanvasThemeState } from './state/canvas-theme.state';
 import { setCanvasPalette } from './canvas/palette';
 import { IntegralExtras } from './components/integral-extras/integral-extras';
 import { drawCentroid, drawRiemannPanels } from './canvas/integral-extras-renderer';
 import { derivativeOf, differentialCurveOf, tangentAt } from './state/derivative-view';
+import { SHEET_MEDIA, keyboardSheetFraction, sheetHeightPx } from './state/ui-layout.state';
 import type { ToolTab, SheetSnap } from './state/ui-layout.state';
 import { IconComponent } from '../../../../shared/icons/icon.component';
 import { ShortcutsPopover } from './components/shortcuts-popover/shortcuts-popover';
 import {
   buildShareHash,
+  CALCULUS_TEXT_KEYS,
   extractShareFragment,
+  MAX_RAW_LENGTH,
   parseShareState,
+  RANGE_KEYS,
+  serializeShareState,
   SHARE_STATE_VERSION,
+  type ShareCurveMode,
   type ShareState,
 } from './state/share-state';
-import { formatValue } from './utils/format-value';
+import { formatFixed, formatValue } from './utils/format-value';
+import { convertAngleText } from './utils/angle-range';
 import {
   conicInfoLines,
   describeIntegral,
@@ -127,12 +135,14 @@ import {
   areaLabel,
   areaLimitNotes,
   limitErrorMessage,
+  POLAR_TWICE_NOTE,
+  polarTracedTwice,
   regionAreaText,
   statusValueText,
   sumRegions,
   type ResultRow,
 } from './utils/result-format';
-import { downloadCanvasAsPng } from './utils/export-png';
+import { downloadCanvasAsPng, downloadUrl } from './utils/export-png';
 import type {
   MathExpression,
   MultiFunctionAreaConfig,
@@ -157,18 +167,41 @@ const GESTURE_IDLE_MS = 150;
 const TOUCH_PAN_THRESHOLD_PX = 10;
 /** Rows longer than this skip the inequality regex split (it is quadratic on long input). */
 const MAX_INEQUALITY_RAW = 500;
+const ERROR_REVEAL_MS = 700;
+const AUTOSAVE_KEY = 'graphing-calculator:autosave';
+const AUTOSAVE_DELAY_MS = 500;
+/** Backing-store budget: high-DPR screens get full resolution until the canvas is this large. */
+const MAX_CANVAS_PIXELS = 6e6;
+const CYCLE_MODES: readonly ShareCurveMode[] = [
+  'explicit',
+  'explicit-y',
+  'parametric',
+  'polar',
+  'implicit',
+];
+const MODE_NAMES: Record<ShareCurveMode, string> = {
+  explicit: 'y = f(x)',
+  'explicit-y': 'x = g(y)',
+  parametric: 'parametric',
+  polar: 'polar r(θ)',
+  implicit: 'implicit',
+};
+const EXAMPLES: readonly string[] = ['x^2 + y^2 = 4', 'r = 1 + cos(t)', '(cos(3t), sin(2t))'];
 
-/**
- * Rewrites the evaluator's "Unknown variable: 'foo'" into a display message.
- * When `foo` is immediately followed by `(` in the parsed text, the user
- * likely meant to call an unrecognized function, so the message says so.
- */
-function formatExpressionError(message: string, exprText: string): string {
-  const match = /^Unknown variable: '([^']+)'$/.exec(message);
-  if (!match) return message;
-  const name = match[1];
-  const followedByParen = new RegExp(`${name}\\s*\\(`).test(exprText);
-  return followedByParen ? `Unknown function or variable '${name}'` : `Unknown variable '${name}'`;
+const formatExpressionError = friendlyExpressionError;
+
+/** What undo and the autosave compare: everything but the view (pan/zoom). */
+const contentKey = (s: ShareState): string => JSON.stringify({ ...s, viewport: null });
+
+function newRow(raw: string, color: string, mode: MathExpression['mode']): CalculatorRow {
+  return withRowId({ raw, ast: null, color, visible: true, mode, error: null });
+}
+
+/** Whether a text-editing control has the focus (its own undo handles Ctrl+Z). */
+function isTextTarget(target: EventTarget | null): boolean {
+  return !!(target as Element | null)?.closest?.(
+    'input, textarea, select, math-field, [contenteditable=""], [contenteditable="true"]',
+  );
 }
 
 function domainSeed(
@@ -221,7 +254,10 @@ const INTEGRAL_KEYS: ReadonlySet<string> = new Set(['integralA', 'integralB']);
     IconComponent,
     ShortcutsPopover,
   ],
-  host: { '[style.--kb-h.px]': 'kbHeight()' },
+  host: {
+    '[style.--kb-h.px]': 'kbHeight()',
+    '(document:keydown)': 'onDocumentKeyDown($event)',
+  },
   providers: [
     SolidToolState,
     GraphInteractionState,
@@ -248,7 +284,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     ? extractShareFragment(location.hash)
     : null;
   private ngZone = inject(NgZone);
-  private cdr = inject(ChangeDetectorRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
+  private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
   solidToolState = inject(SolidToolState);
   interactionState = inject(GraphInteractionState);
   uiLayout = inject(UiLayoutState);
@@ -262,19 +301,24 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
   canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('graphCanvas');
   helpBtn = viewChild<ElementRef<HTMLButtonElement>>('helpBtn');
+  private panelScroll = viewChild<ElementRef<HTMLElement>>('panelScroll');
+  private toolTabs = viewChild<ElementRef<HTMLElement>>('toolTabs');
   // Template ref (not the class token): a class-token query would keep Three.js in the route chunk.
   solid3dRef = viewChild<Solid3DComponent>('solid3d');
 
-  functions = signal<MathExpression[]>([
-    {
-      raw: 'sin(x)',
-      ast: null,
-      color: FUNCTION_COLORS[0],
-      visible: true,
-      mode: 'explicit',
-      error: null,
-    },
-  ]);
+  functions = signal<CalculatorRow[]>([newRow('sin(x)', FUNCTION_COLORS[0], 'explicit')]);
+
+  readonly history = new UndoHistory<ShareState>(contentKey);
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private windowListeners: AbortController | null = null;
+  protected readonly EXAMPLES = EXAMPLES;
+  allRowsEmpty = computed(() => this.functions().every((f) => !f.raw.trim()));
+  private typingIndex = signal<number | null>(null);
+  private typingTimer: ReturnType<typeof setTimeout> | null = null;
+  shareFallbackUrl = signal<string | null>(null);
+  /** Not autosaved until changed, so the previous autosave survives a link only looked at. */
+  private unsavedLinkKey: string | null = null;
+  turnText = computed(() => (this.angleUnit() === 'deg' ? '360' : '2*pi'));
 
   /** Rows by kind: a new empty row is a curve until it turns into a slider (`a = 1`). */
   protected readonly sliderRowCount = computed(
@@ -365,24 +409,19 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
   evalResults = computed(() => {
     const point = parseLimitText(this.evalPoint()).value;
-    if (point === null || isNaN(point)) return [];
+    if (point === null) return [];
     const au = this.angleUnit();
-    return this.functions()
-      .filter((f) => f.visible && f.ast && f.mode !== 'explicit-y')
-      .map((f, i) => {
-        const realIndex = this.functions().indexOf(f);
-        try {
-          const value = evalExpression(f.ast!, point, undefined, au);
-          return {
-            fnIndex: realIndex,
-            color: f.color,
-            value: isFinite(value) ? formatValue(value) : 'undefined',
-          };
-        } catch {
-          return { fnIndex: realIndex, color: f.color, value: 'undefined' };
-        }
-      });
+    const text = this.evalPoint().trim();
+    return this.functions().flatMap((f, fnIndex) => {
+      if (!f.visible || !f.ast || (f.mode !== 'explicit' && f.mode !== 'polar')) return [];
+      const value = compileExpression(f.ast, au)(point, 0);
+      const label =
+        f.mode === 'polar' ? `f${fnIndex + 1}: r(θ = ${text})` : `f${fnIndex + 1}(${text})`;
+      return [{ fnIndex, color: f.color, label, value: formatValue(value) }];
+    });
   });
+
+  evalPointError = computed(() => limitErrorMessage(parseLimitText(this.evalPoint()).invalid));
 
   /** Color of the solid's first curve, for the 3D view; falls back to the default palette. */
   solidColor = computed(() => this.solidToolState.spec()?.curves[0]?.color ?? FUNCTION_COLORS[0]);
@@ -445,25 +484,59 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.aspectFitted = true;
     } else if (prevWidth !== this.cssWidth || prevHeight !== this.cssHeight) {
       this.viewport.keepScaleOnResize(prevWidth, this.cssWidth, this.cssHeight);
+      // The applied inset shift was frac*prevHeight/2 px; the centre must move with the new height.
+      if (this.appliedInsetFrac && prevHeight > 0) {
+        const dy = (this.appliedInsetFrac * (prevHeight - this.cssHeight)) / 2;
+        this.viewport.pan(0, dy, this.cssWidth, this.cssHeight);
+      }
     }
     this.syncSheetInset();
-    this.dpr =
-      typeof devicePixelRatio !== 'undefined' && devicePixelRatio > 0
-        ? Math.min(2, devicePixelRatio)
-        : 1;
+    const screenDpr =
+      typeof devicePixelRatio !== 'undefined' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+    this.dpr = Math.min(
+      screenDpr,
+      3,
+      Math.sqrt(MAX_CANVAS_PIXELS / (this.cssWidth * this.cssHeight)),
+    );
+  }
+
+  /** A DPR change resizes no CSS box, so the ResizeObserver misses it; re-armed after each one. */
+  private watchPixelRatio(signal: AbortSignal): void {
+    if (typeof matchMedia === 'undefined' || typeof devicePixelRatio === 'undefined') return;
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        if (signal.aborted) return;
+        this.measureCanvas();
+        this.requestRender();
+        this.watchPixelRatio(signal);
+      },
+      { once: true, signal },
+    );
   }
 
   private aspectFitted = false;
+  /** False until the share link / autosave is applied: nothing is saved over it before. */
+  private stateRestored = false;
+  /** Offscreen cache of the last scene, blitted under the pointer overlay. */
+  private sceneCanvas: HTMLCanvasElement | null = null;
+  private sceneDirty = true;
 
   /** Fraction of the canvas height already compensated for in the viewport centre. */
   private appliedInsetFrac = 0;
 
-  /** Covered fraction the viewport should compensate for: only on phones (sheet overlays the
-   *  canvas) and not while the math keyboard shrinks the layout above it. */
+  /** Only for a sheet over the canvas, and not when it covers nearly everything. */
   private targetInsetFrac(): number {
-    if (!this.isBrowser || this.kbHeight() > 0) return 0;
-    if (typeof matchMedia === 'undefined' || !matchMedia('(max-width: 768px)').matches) return 0;
-    return this.uiLayout.sheetCoverFraction();
+    if (!this.isBrowser || !this.isSheetLayout()) return 0;
+    if (this.kbHeight() > 0) {
+      const frac = keyboardSheetFraction(untracked(() => this.cssHeight));
+      return frac < 0.9 ? frac : 0;
+    }
+    return this.uiLayout.sheetCoverFraction(untracked(() => this.cssHeight));
+  }
+
+  private isSheetLayout(): boolean {
+    return typeof matchMedia !== 'undefined' && matchMedia(SHEET_MEDIA).matches;
   }
 
   /** Bottom fraction of the 3D view hidden by the mobile sheet. */
@@ -472,10 +545,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   /** Shifts the view so the plot stays centred in the area above the bottom sheet. */
   private syncSheetInset(): void {
     const next = untracked(() => this.targetInsetFrac());
-    if (next === this.appliedInsetFrac) return;
-    if (this.cssWidth > 0 && this.cssHeight > 0) {
-      this.viewport.shiftForBottomInset(this.appliedInsetFrac, next, this.cssWidth, this.cssHeight);
-    }
+    if (next === this.appliedInsetFrac || !(this.cssWidth > 0 && this.cssHeight > 0)) return;
+    this.viewport.shiftForBottomInset(this.appliedInsetFrac, next, this.cssWidth, this.cssHeight);
     this.appliedInsetFrac = next;
   }
 
@@ -494,9 +565,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
   private currentSheetHeightPx(): number {
     if (!this.isBrowser) return 0;
-    const vh = window.innerHeight;
-    const snap = this.uiLayout.sheetSnap();
-    return snap === 'full' ? vh * 0.92 : snap === 'half' ? vh * 0.5 : vh * 0.16;
+    return sheetHeightPx(this.uiLayout.sheetSnap(), window.innerHeight);
   }
 
   onSheetHandlePointerDown(event: PointerEvent): void {
@@ -530,11 +599,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     if (this.sheetDragMoved) {
       const vh = window.innerHeight;
       const h = this.uiLayout.dragOffsetPx();
-      const targets: Array<[SheetSnap, number]> = [
-        ['peek', vh * 0.16],
-        ['half', vh * 0.5],
-        ['full', vh * 0.92],
-      ];
+      const targets = (['peek', 'half', 'full'] as const).map((snap): [SheetSnap, number] => [
+        snap,
+        sheetHeightPx(snap, vh),
+      ]);
       let best = targets[0][0];
       let bestDist = Infinity;
       for (const [snap, target] of targets) {
@@ -574,6 +642,22 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     else if (target === 'area' && !this.activeMultiArea()) this.activateMultiArea();
     else if (target === 'conics') this.showConicAssistant.set(true);
     this.requestRender();
+    if (target !== 'none') this.revealToolPanel();
+  }
+
+  /** Where the panel scrolls whole the tool opens below the list: scroll it up, raising a peek first. */
+  private revealToolPanel(): void {
+    if (!this.isBrowser || typeof matchMedia === 'undefined') return;
+    if (matchMedia('(min-width: 769px) and (min-height: 501px)').matches) return;
+    if (this.isSheetLayout() && this.uiLayout.sheetSnap() === 'peek')
+      this.uiLayout.setSheet('half');
+    requestAnimationFrame(() => {
+      const scroll = this.panelScroll()?.nativeElement;
+      const tabs = this.toolTabs()?.nativeElement;
+      const next = tabs?.nextElementSibling as HTMLElement | null | undefined;
+      if (!scroll || !tabs || !next) return;
+      scroll.scrollTo({ top: Math.max(0, next.offsetTop - tabs.offsetHeight) });
+    });
   }
 
   /** Attaches the canvas's pointer/wheel/touch handlers via addEventListener instead of
@@ -589,7 +673,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     canvas.addEventListener('mouseleave', () => this.onCanvasMouseLeave(), { signal });
     canvas.addEventListener('wheel', (e) => this.onCanvasWheel(e), { passive: false, signal });
     canvas.addEventListener('mousedown', (e) => this.onCanvasMouseDown(e), { signal });
-    canvas.addEventListener('mouseup', () => this.onCanvasMouseUp(), { signal });
+    // On window: a drag released over the panel or outside the page must still end.
+    window.addEventListener('mouseup', () => this.isDragging() && this.onCanvasMouseUp(), {
+      signal,
+    });
     canvas.addEventListener('click', (e) => this.onCanvasClick(e), { signal });
     canvas.addEventListener('touchstart', (e) => this.onCanvasTouchStart(e), {
       passive: false,
@@ -612,16 +699,18 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const invalidateRect = () => (this.cachedRect = null);
     window.addEventListener('scroll', invalidateRect, { passive: true, capture: true, signal });
     window.addEventListener('resize', invalidateRect, { passive: true, signal });
+    this.watchPixelRatio(signal);
   }
 
-  private requestRender(): void {
+  /** `sceneChanged = false` (pointer-only frames) reuses the cached scene under a fresh overlay. */
+  private requestRender(sceneChanged = true): void {
+    if (sceneChanged) this.sceneDirty = true;
     if (this.renderRequested) return;
     this.renderRequested = true;
     this.animFrameId = requestAnimationFrame(() => {
       this.ngZone.runOutsideAngular(() => {
         this.renderRequested = false;
         this.render();
-        this.cdr.markForCheck();
       });
     });
   }
@@ -652,12 +741,20 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     au: 'rad' | 'deg',
   ): (theta: number) => number {
     const compiled = compileExpression(f.ast, au);
-    if (!f.polarSquared) return (t) => compiled(t, 0);
-    // r² = f: where f < 0 (√f is NaN) there is no curve, so that stretch sweeps no area.
+    // Where r is undefined (or r² < 0) there is no curve, so that stretch sweeps no area.
     return (t) => {
       const v = compiled(t, 0);
       return Number.isNaN(v) ? 0 : v;
     };
+  }
+
+  /** Radians per unit of the angle setting: polar θ and parametric t are typed in that unit. */
+  private angleScale(): number {
+    return this.angleUnit() === 'deg' ? Math.PI / 180 : 1;
+  }
+
+  private fullTurn(): number {
+    return this.angleUnit() === 'deg' ? 360 : 2 * Math.PI;
   }
 
   /** The "area between curves" tool's geometry (evaluator closures, intersections,
@@ -708,13 +805,18 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const res: ResultRow[] = [];
     const au = this.angleUnit();
     const intg = this.activeIntegral();
-    if (intg) {
+    if (intg && !this.limitPending('integralA') && !this.limitPending('integralB')) {
       const expr = this.functions()[intg.fnIndex];
       if (expr?.ast && expr.visible && expr.mode === 'polar') {
         const r = this.polarRadius(expr as MathExpression & { ast: ExpressionNode }, au);
-        const result = integrateAdaptive((t) => r(t) ** 2 / 2, intg.a, intg.b);
-        res.push(...describePolarArea(splitDomain(expr.raw).body, intg.a, intg.b, result));
-      } else if (expr?.ast && expr.visible && expr.mode !== 'explicit-y') {
+        const k = this.angleScale();
+        const result = integrateAdaptive((t) => (r(t) ** 2 / 2) * k, intg.a, intg.b);
+        const rows = describePolarArea(splitDomain(expr.raw).body, intg.a, intg.b, result);
+        if (polarTracedTwice((th) => r(th / k), intg.a * k, intg.b * k)) {
+          rows[0].notes = [...(rows[0].notes ?? []), POLAR_TWICE_NOTE];
+        }
+        res.push(...rows);
+      } else if (expr?.ast && expr.visible && expr.mode === 'explicit') {
         const compiled = compileExpression(expr.ast, au);
         const fn = (x: number) => compiled(x, 0);
         const result = integrateAdaptive(fn, intg.a, intg.b);
@@ -740,7 +842,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     // Solid-of-revolution / cross-section results are shown inline by <app-solid-panel>
     // (via SolidToolState), not duplicated in this footer.
 
-    const geom = this.multiAreaGeometry();
+    const geom =
+      this.limitPending('multiA') || this.limitPending('multiB') ? null : this.multiAreaGeometry();
     if (geom?.mode === 'multi') {
       const total = sumRegions(geom.regions);
       const names = geom.fns.map((f) => `f${this.functions().indexOf(f) + 1}`);
@@ -750,6 +853,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         approx: total.status === 'inaccurate',
         notes: [
           ...areaLimitNotes(geom.a, geom.b),
+          ...this.branchNotes(geom.fns),
           ...(total.status === 'divergent'
             ? ['At least one region has infinite area.']
             : total.status === 'undefined'
@@ -763,18 +867,20 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       res.push({
         label: areaLabel(geom.a, geom.b, [name]),
         value: formatValue(value),
-        notes: areaLimitNotes(geom.a, geom.b),
+        notes: [...areaLimitNotes(geom.a, geom.b), ...this.branchNotes([geom.expr])],
       });
     }
 
-    const c = this.centroid();
+    const c = geom ? this.centroid() : null;
     if (c) {
       const ok = c.status === 'ok' || c.status === 'inaccurate';
       res.push({
         label: 'Centroid',
         value: ok
           ? `(${formatValue(c.x)}, ${formatValue(c.y)})`
-          : statusValueText(c.status, NaN, c.badPoint),
+          : c.status === 'undefined' && c.badPoint === undefined && !(c.area > 0)
+            ? 'none (the region has zero area)'
+            : statusValueText(c.status, NaN, c.badPoint),
         approx: ok && c.status === 'inaccurate',
       });
     }
@@ -782,7 +888,44 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     return res;
   });
 
+  /** A limit field whose current text has no value (empty or invalid): its old result is stale. */
+  private limitPending(key: string): boolean {
+    const typed = this.limitTexts()[key];
+    if (typed === undefined) return false;
+    return (INTEGRAL_KEYS.has(key) ? parseLimitPoint : parseLimitText)(typed).value === null;
+  }
+
+  /** The area tool reads an implicit conic through one solved branch: say which. */
+  private branchNotes(fns: readonly MathExpression[]): string[] {
+    return fns.flatMap((f) => {
+      if (f.mode !== 'implicit' || !f.ast) return [];
+      const branches = gatedConicBranches(f.bodyAst ?? f.ast, f.ast);
+      if (!branches || branches.length < 2) return [];
+      const name = `f${this.functions().indexOf(f) + 1}`;
+      return [`${name} is an implicit curve: only its branch ${branches[0].label} is used.`];
+    });
+  }
+
   hasPolarRow = computed(() => this.functions().some((f) => f.mode === 'polar'));
+
+  integralNote = computed(() => {
+    const intg = this.activeIntegral();
+    if (!intg) return null;
+    const fn = this.functions()[intg.fnIndex];
+    const name = `f${intg.fnIndex + 1}`;
+    if (!fn || fn.mode === 'slider') return 'Pick a curve to integrate.';
+    if (!fn.raw.trim()) return `${name} is empty.`;
+    if (!fn.visible) return `${name} is hidden. Show it to integrate it.`;
+    if (fn.error) return `${name} has an error.`;
+    if (fn.mode !== 'explicit' && fn.mode !== 'polar') {
+      return `${name} is ${fn.mode === 'implicit' ? 'an' : 'a'} ${MODE_NAMES[fn.mode]} curve: the integral needs y = f(x) or r = f(θ).`;
+    }
+    return null;
+  });
+
+  integrableRow(fn: MathExpression): boolean {
+    return fn.visible && !!fn.ast && (fn.mode === 'explicit' || fn.mode === 'polar');
+  }
 
   /** Empty-state hint for the area tool until it has two usable curves. */
   areaHint = computed(() => {
@@ -853,7 +996,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
     // Snap or keyboard change: re-centre the plot above the sheet and repaint.
     effect(() => {
-      this.uiLayout.sheetCoverFraction();
+      this.uiLayout.sheetSnap();
       this.kbHeight();
       if (!this.isBrowser) return;
       this.syncSheetInset();
@@ -909,6 +1052,11 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.requestRender();
     });
 
+    // The 3D toggle and the canvas controls read show3DSolid: drop it once there is nothing to show.
+    effect(() => {
+      if (this.show3DSolid() && !this.hasSolidResult()) this.show3DSolid.set(false);
+    });
+
     // Points of interest are memoized off the visible functions; invalidate them and
     // schedule the (debounced) recompute as soon as a function's text/visibility changes
     // (add/edit/remove/hide), rather than waiting for some other render to notice the key
@@ -918,6 +1066,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       this.functions();
       this.poiKey = null;
+      this.interactionState.activeIndex.set(null);
       if (!this.isBrowser) return;
       // untracked: the recompute reads many signals; only a row change should re-run this effect
       if (this.interactionState.showPointsOfInterest()) {
@@ -925,11 +1074,35 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       }
       this.requestRender();
     });
+
+    effect(() => {
+      const state = this.buildShareState();
+      if (!this.isBrowser) return;
+      untracked(() => {
+        this.history.observe(state);
+        this.scheduleAutosave();
+      });
+    });
   }
 
   ngAfterViewInit(): void {
     if (!this.isBrowser) return;
-    this.restoreFromShareLink();
+    const hadSave = this.restoreAutosave();
+    this.history.reset(this.buildShareState());
+    // Applied over the autosave as an undo step, so the previous work is one Ctrl+Z away.
+    if (this.restoreFromShareLink()) {
+      this.unsavedLinkKey = contentKey(this.buildShareState());
+      if (hadSave) this.announceShare('Opened a shared link. Undo brings back your previous work.');
+    }
+    this.stateRestored = true;
+    this.windowListeners = new AbortController();
+    const { signal } = this.windowListeners;
+    window.addEventListener('hashchange', () => this.onHashChange(), { signal });
+    // The router re-writes the URL it navigated to (fragment included) after a hash change.
+    this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
+      if (e instanceof NavigationEnd && extractShareFragment(location.hash)) this.clearShareHash();
+    });
+    window.addEventListener('pagehide', () => this.saveNow(), { signal });
     const canvas = this.canvasRef()?.nativeElement;
     if (!canvas) return;
 
@@ -974,9 +1147,12 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.canvasListenerController?.abort();
     this.sheetPointerController?.abort();
+    this.windowListeners?.abort();
     if (this.isBrowser) {
       cancelAnimationFrame(this.animFrameId);
     }
+    if (this.autosaveTimer !== null) this.saveNow();
+    if (this.typingTimer !== null) clearTimeout(this.typingTimer);
     if (this.blurTimerId !== null) {
       clearTimeout(this.blurTimerId);
       this.blurTimerId = null;
@@ -1004,19 +1180,38 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const idx = this.functions().length;
     this.functions.update((fns) => [
       ...fns,
-      {
-        raw: '',
-        ast: null,
-        color: FUNCTION_COLORS[idx % FUNCTION_COLORS.length],
-        visible: true,
-        mode: 'explicit',
-        error: null,
-      },
+      newRow('', FUNCTION_COLORS[idx % FUNCTION_COLORS.length], 'explicit'),
     ]);
+    this.focusRow(idx);
+  }
+
+  private focusRow(index: number): void {
+    if (!this.isBrowser) return;
+    afterNextRender(
+      () => {
+        const field = this.host.nativeElement.querySelector<HTMLElement>(`#fn-input-${index}`);
+        field?.scrollIntoView?.({ block: 'nearest' });
+        field?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  tryExample(raw: string): void {
+    let idx = this.functions().findIndex((f) => f.mode !== 'slider' && !f.raw.trim());
+    if (idx < 0) {
+      if (this.curveRowCount() >= MAX_CURVE_ROWS) return;
+      idx = this.functions().length;
+      this.addFunction();
+    }
+    this.updateExpression(idx, raw);
+    this.typingIndex.set(null);
   }
 
   removeFunction(index: number): void {
-    this.fnIssues.set({});
+    this.paramSliders.flush();
+    this.history.checkpoint();
+    const name = `f${index + 1}`;
     this.functions.update((fns) => fns.filter((_, i) => i !== index));
     if (this.functions().length < 2) {
       this.activeMultiArea.set(null);
@@ -1027,6 +1222,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.derivHintIndex.set(null);
     // The removed row may have defined (or duplicated) a slider other rows use.
     this.paramSliders.resolveAll();
+    this.announceShare(`Removed ${name}. Undo with Ctrl+Z or the Undo button.`);
     this.requestRender();
   }
 
@@ -1082,24 +1278,43 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   updateExpression(index: number, raw: string): void {
+    const fn = this.functions()[index];
+    if (fn?.modeOverride && fn.raw !== raw) {
+      this.functions.update((fns) =>
+        fns.map((f, i) => (i === index ? { ...f, modeOverride: undefined } : f)),
+      );
+    }
     this.paramSliders.updateRow(index, raw);
+    this.typingIndex.set(index);
+    if (this.typingTimer !== null) clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => {
+      this.typingTimer = null;
+      this.typingIndex.set(null);
+    }, ERROR_REVEAL_MS);
     this.requestRender();
+  }
+
+  showError(fn: MathExpression, index: number): boolean {
+    return !!fn.error && this.typingIndex() !== index;
   }
 
   /** One row read from `raw`, with the slider values substituted (called by ParamSlidersState,
    *  which handles slider rows and missing parameters itself). */
   private parseRow(
-    fn: MathExpression,
+    fn: CalculatorRow,
     raw: string,
     values: ReadonlyMap<string, number>,
   ): MathExpression {
-    const { body, cond, error } = splitDomain(raw);
+    const long = raw.length > MAX_RAW_LENGTH;
+    const { body, cond, error } = long
+      ? { body: raw, cond: null, error: `Expressions are limited to ${MAX_RAW_LENGTH} characters` }
+      : splitDomain(raw);
     const clean = { ...dropDomainRange(fn), bodyAst: null };
     const row: MathExpression = error
       ? {
           ...clean,
           ast: null,
-          mode: this.detectMode(raw),
+          mode: fn.modeOverride ?? this.detectMode(raw),
           paramX: null,
           paramY: null,
           inequalityOp: undefined,
@@ -1136,12 +1351,12 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   private parseBody(
-    fn: MathExpression,
+    fn: CalculatorRow,
     raw: string,
     values: ReadonlyMap<string, number>,
     cond: string | null,
   ): MathExpression {
-    const mode = this.detectMode(raw);
+    const mode = fn.modeOverride ?? this.detectMode(raw);
     const effectiveRaw = mode === 'explicit' ? this.stripYEquals(raw) : raw;
     if (mode === 'explicit-y') {
       const rhs = raw.trim().replace(/^[xX]\s*=\s*/, '');
@@ -1376,24 +1591,37 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   cycleMode(index: number): void {
-    const modes: CurveMode[] = ['explicit', 'explicit-y', 'parametric', 'polar', 'implicit'];
-    this.functions.update((fns) =>
-      fns.map((fn, i) => {
-        if (i !== index) return fn;
-        const currentIdx = modes.indexOf(fn.mode);
-        const nextMode = modes[(currentIdx + 1) % modes.length];
-        return {
-          ...fn,
-          mode: nextMode,
-          ast: null,
-          paramX: null,
-          paramY: null,
-          inequalityOp: undefined,
-        };
-      }),
-    );
-    const fn = this.functions()[index];
-    if (fn) this.updateExpression(index, fn.raw);
+    this.paramSliders.flush();
+    const fns = this.functions();
+    const fn = fns[index];
+    if (!fn || fn.mode === 'slider') return;
+    const detected = this.detectMode(fn.raw);
+    const start = CYCLE_MODES.indexOf(fn.mode);
+    for (let step = 1; step < CYCLE_MODES.length; step++) {
+      const mode = CYCLE_MODES[(start + step) % CYCLE_MODES.length];
+      if (mode === 'implicit' && !/[=<>]/.test(fn.raw)) continue;
+      const trial = fns.map((f, i) =>
+        i === index ? { ...f, modeOverride: mode === detected ? undefined : mode } : f,
+      );
+      const next = resolveRows(trial, (f, raw, v) => this.parseRow(f, raw, v), new Set([index]));
+      const row = next[index];
+      if (this.fitsMode(row, mode)) {
+        this.history.checkpoint();
+        this.functions.set(next);
+        this.moveAnnouncement.set(`f${index + 1} is now drawn as ${MODE_NAMES[mode]}.`);
+        this.requestRender();
+        return;
+      }
+    }
+    this.moveAnnouncement.set(`f${index + 1} has no other curve type.`);
+  }
+
+  private fitsMode(row: MathExpression, mode: CurveMode): boolean {
+    return row.mode === mode && !row.error && !!(row.ast || row.paramX);
+  }
+
+  paramRangeError(fn: MathExpression, key: (typeof RANGE_KEYS)[number]): string | null {
+    return limitErrorMessage(parseLimitText(fn[key] ?? '').invalid);
   }
 
   updateParamRange(
@@ -1438,14 +1666,30 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     } else {
       this.closeSolidTool();
       this.activeMultiArea.set(null);
-      const first = this.functions().findIndex((f) => f.mode !== 'slider');
-      const row = this.functions()[first];
-      const [a, b] =
-        row?.mode === 'polar'
-          ? [this.evalRange(row.thetaMin, 0), this.evalRange(row.thetaMax, 2 * Math.PI)]
-          : (domainSeed([row], 'x') ?? [-2, 2]);
-      this.activeIntegral.set({ fnIndex: Math.max(0, first), a, b });
+      const fns = this.functions();
+      const usable = fns.findIndex((f) => this.integrableRow(f));
+      const first = usable >= 0 ? usable : fns.findIndex((f) => f.mode !== 'slider');
+      const fnIndex = Math.max(0, first);
+      this.activeIntegral.set({ fnIndex, ...this.integralSeed(fns[fnIndex]) });
     }
+    this.requestRender();
+  }
+
+  private integralSeed(row: MathExpression | undefined): { a: number; b: number } {
+    const [a, b] =
+      row?.mode === 'polar'
+        ? [this.evalRange(row.thetaMin, 0), this.evalRange(row.thetaMax, this.fullTurn())]
+        : (domainSeed([row], 'x') ?? [-2, 2]);
+    return { a, b };
+  }
+
+  setIntegralCurve(index: number): void {
+    const intg = this.activeIntegral();
+    const row = this.functions()[index];
+    if (!intg || !row) return;
+    const wasPolar = this.functions()[intg.fnIndex]?.mode === 'polar';
+    const bounds = wasPolar === (row.mode === 'polar') ? intg : this.integralSeed(row);
+    this.activeIntegral.set({ fnIndex: index, a: bounds.a, b: bounds.b });
     this.requestRender();
   }
 
@@ -1462,31 +1706,39 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.showSolidTool.set(true);
 
     if (this.solidToolState.curveIndices().length === 0) {
-      const visibles = this.functions()
-        .map((f, i) => ({ f, i }))
-        .filter((x) => x.f.visible && x.f.mode === 'explicit' && x.f.ast);
-      const indices = visibles.slice(0, 2).map((x) => x.i);
+      const fns = this.functions();
+      const usable = (f: MathExpression) =>
+        f.mode === 'explicit-y' ? f.visible && !!f.ast : this.canUseWithTools(f);
+      const candidates = fns.flatMap((f, i) => (f.mode !== 'parametric' && usable(f) ? [i] : []));
+      const byY = fns[candidates[0]]?.mode === 'explicit-y';
+      const indices = candidates.filter((i) => (fns[i].mode === 'explicit-y') === byY).slice(0, 2);
       for (const i of indices) this.solidToolState.toggleCurve(i);
 
-      let a = this.viewport.xMin;
-      let b = this.viewport.xMax;
+      let a = byY ? this.viewport.yMin : this.viewport.xMin;
+      let b = byY ? this.viewport.yMax : this.viewport.xMax;
+      const au = this.angleUnit();
+      const evalFns = indices.map((i) => {
+        const f = fns[i] as MathExpression & { ast: ExpressionNode };
+        if (f.mode === 'implicit') return this.buildAreaEvalFn(f, au);
+        const compiled = compileExpression(f.ast, au);
+        return byY ? (y: number) => compiled(NaN, y) : (x: number) => compiled(x, NaN);
+      });
+      const conicSpan =
+        indices.length === 1 && fns[indices[0]].mode === 'implicit'
+          ? detectConicDomain(fns[indices[0]].bodyAst ?? fns[indices[0]].ast!)?.[0]
+          : undefined;
 
-      if (indices.length === 1) {
-        const expr = this.functions()[indices[0]];
-        if (expr?.ast) {
-          const evalFn = (x: number) => evalExpression(expr.ast!, x);
-          const crossings = findAxisCrossings(evalFn, a, b, 0);
-          if (crossings.length >= 2) {
-            const sorted = [...crossings].sort((x, y) => Math.abs(x) - Math.abs(y));
-            a = Math.min(sorted[0], sorted[1]);
-            b = Math.max(sorted[0], sorted[1]);
-          }
+      if (conicSpan) {
+        a = conicSpan.a;
+        b = conicSpan.b;
+      } else if (indices.length === 1) {
+        const crossings = findAxisCrossings(evalFns[0], a, b, 0);
+        if (crossings.length >= 2) {
+          const sorted = [...crossings].sort((x, y) => Math.abs(x) - Math.abs(y));
+          a = Math.min(sorted[0], sorted[1]);
+          b = Math.max(sorted[0], sorted[1]);
         }
       } else if (indices.length >= 2) {
-        const evalFns = indices.map((i) => {
-          const ast = this.functions()[i].ast!;
-          return (x: number) => evalExpression(ast, x);
-        });
         const intersections = findIntersections(evalFns, a, b);
         if (intersections.length >= 2) {
           const sorted = [...intersections].sort((p, q) => Math.abs(p.x) - Math.abs(q.x));
@@ -1495,7 +1747,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      this.solidToolState.seedBounds(String(roundLimit(a)), String(roundLimit(b)));
+      // Rounding can step outside the curve's domain (sqrt(sin(x)) at 3.1416 > pi).
+      const inside = (v: number, step: number): number => {
+        const defined = (t: number) => evalFns.every((f) => Number.isFinite(f(t)));
+        const rounded = roundLimit(v);
+        const inner = roundLimit(rounded + step);
+        return !defined(rounded) && defined(inner) ? inner : rounded;
+      };
+      this.solidToolState.seedBounds(String(inside(a, 1e-4)), String(inside(b, -1e-4)));
     }
     this.requestRender();
   }
@@ -1622,12 +1881,12 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.lastDrag.set({ x, y });
     }
 
-    this.requestRender();
+    this.requestRender(this.isDragging());
   }
 
   onCanvasMouseLeave(): void {
     this.mousePos.set(null);
-    this.requestRender();
+    this.requestRender(false);
   }
 
   private wheelIdleTimerId: ReturnType<typeof setTimeout> | null = null;
@@ -1651,7 +1910,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const rect = this.getCanvasRect(canvas);
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+    const px = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 800 : 1);
+    // Trackpad pinch arrives as ctrl+wheel with small deltas: a steeper curve keeps it responsive.
+    const factor = Math.min(2, Math.max(0.5, Math.exp(-px * (event.ctrlKey ? 0.01 : 0.0015))));
     this.viewport.zoom(factor, x, y, this.cssWidth, this.cssHeight);
 
     // A wheel/trackpad zoom fires many events in quick succession.
@@ -1814,7 +2075,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const { point, index, total } = next;
-    const text = `Point of interest ${index + 1} of ${total}: (${point.x.toFixed(3)}, ${point.y.toFixed(3)}), ${point.label}.`;
+    const text = `Point of interest ${index + 1} of ${total}: (${formatFixed(point.x)}, ${formatFixed(point.y)}), ${point.label}.`;
     this.poiAnnouncement.set(text);
     this.announceReadout(text);
     this.requestRender();
@@ -1881,7 +2142,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       }
       this.lastDrag.set({ x, y });
       this.mousePos.set({ x, y });
-      this.requestRender();
+      this.requestRender(this.touchPanEngaged);
     } else if (event.touches.length === 2) {
       const touch1 = event.touches[0];
       const touch2 = event.touches[1];
@@ -1932,14 +2193,19 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   resetView(): void {
+    const solid3d = this.show3DSolid() ? this.solid3dRef() : undefined;
+    if (solid3d) return solid3d.resetView();
     this.viewport.reset();
     this.viewport.fitAspect(this.cssWidth, this.cssHeight);
     this.appliedInsetFrac = 0;
     this.syncSheetInset();
+    this.sceneDirty = true;
     this.render();
   }
 
   zoomIn(): void {
+    const solid3d = this.show3DSolid() ? this.solid3dRef() : undefined;
+    if (solid3d) return solid3d.zoomBy(-50);
     const canvas = this.canvasRef()?.nativeElement;
     if (!canvas) return;
     this.viewport.zoom(1.3, this.cssWidth / 2, this.cssHeight / 2, this.cssWidth, this.cssHeight);
@@ -1948,6 +2214,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   zoomOut(): void {
+    const solid3d = this.show3DSolid() ? this.solid3dRef() : undefined;
+    if (solid3d) return solid3d.zoomBy(50);
     const canvas = this.canvasRef()?.nativeElement;
     if (!canvas) return;
     this.viewport.zoom(
@@ -1973,8 +2241,22 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.requestRender();
   }
 
+  /** Converts typed θ/t ranges too; a brace domain is re-read from the text by the re-parse. */
   toggleAngleUnit(): void {
-    this.angleUnit.update((u) => (u === 'deg' ? 'rad' : 'deg'));
+    const to = this.angleUnit() === 'deg' ? 'rad' : 'deg';
+    this.functions.update((fns) =>
+      fns.map((fn) => {
+        if (fn.mode !== 'polar' && fn.mode !== 'parametric') return fn;
+        const typed = dropDomainRange(fn);
+        const out = { ...fn };
+        for (const key of RANGE_KEYS) {
+          const text = typed[key];
+          if (text) out[key] = convertAngleText(text, to);
+        }
+        return out;
+      }),
+    );
+    this.angleUnit.set(to);
     this.paramSliders.resolveAll();
   }
 
@@ -2005,11 +2287,13 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const state: ShareState = {
       v: SHARE_STATE_VERSION,
       functions: this.functions().map((f) => ({
-        raw: f.raw,
+        raw: f.raw.slice(0, MAX_RAW_LENGTH),
         color: f.color,
         visible: f.visible,
         ...(f.showDerivative ? { derivative: true } : {}),
         ...(f.slider ? { slider: { ...f.slider } } : {}),
+        ...(f.modeOverride ? { mode: f.modeOverride } : {}),
+        ...Object.fromEntries(RANGE_KEYS.flatMap((k) => (f[k]?.trim() ? [[k, f[k]]] : []))),
       })),
       viewport: {
         xMin: this.viewport.xMin,
@@ -2029,6 +2313,24 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       };
     }
     if (this.interactionState.showTangent()) state.tangent = true;
+    if (this.interactionState.showNormal()) state.normal = true;
+    if (this.angleUnit() === 'deg') state.angle = 'deg';
+    const grid = this.gridMode();
+    if (grid !== 'cartesian') state.grid = grid;
+    const table = this.tableOpenIndex();
+    if (table !== null) state.table = table;
+    const rule = this.integralExtras.riemannRule();
+    if (rule) state.riemann = { rule, n: this.integralExtras.riemannNText() };
+    if (this.calculusState.open()) {
+      const c = this.calculusState;
+      state.calculus = {
+        mode: c.mode(),
+        fnIndex: c.fnIndex(),
+        side: c.side(),
+        odeMethod: c.odeMethod(),
+        texts: Object.fromEntries(CALCULUS_TEXT_KEYS.map((key) => [key, c[key]()])),
+      };
+    }
     if (this.showSolidTool()) {
       state.tool.solid = {
         method: this.solidToolState.method(),
@@ -2043,25 +2345,29 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     return state;
   }
 
-  /** Copies a shareable URL (current functions/viewport/active tool) to the clipboard. */
   async share(): Promise<void> {
     if (!this.isBrowser) return;
     const hash = buildShareHash(this.buildShareState());
     const url = `${location.origin}${location.pathname}${location.search}${hash}`;
+    let copied = false;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-      } else {
-        this.copyViaFallbackInput(url);
+        copied = true;
       }
-      this.announceShare('Link copied to clipboard');
     } catch {
-      this.copyViaFallbackInput(url);
-      this.announceShare('Link copied to clipboard');
+      copied = false;
     }
+    if (!copied) copied = this.copyViaFallbackInput(url);
+    this.shareFallbackUrl.set(copied ? null : url);
+    this.announceShare(
+      copied
+        ? 'Link copied to clipboard'
+        : 'Could not copy the link. Copy it from the field below.',
+    );
   }
 
-  private copyViaFallbackInput(url: string): void {
+  private copyViaFallbackInput(url: string): boolean {
     const input = document.createElement('input');
     input.value = url;
     input.readOnly = true;
@@ -2069,12 +2375,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     input.style.opacity = '0';
     document.body.appendChild(input);
     input.select();
+    let ok = false;
     try {
-      document.execCommand('copy');
+      ok = document.execCommand('copy');
     } catch {
-      /* clipboard unavailable; the input still shows the URL if focus lands there */
+      ok = false;
     }
     document.body.removeChild(input);
+    return ok;
   }
 
   private announceReadout(text: string): void {
@@ -2092,64 +2400,154 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.shareNoticeTimerId = setTimeout(() => this.shareNotice.set(''), 3000);
   }
 
-  private restoreFromShareLink(): void {
+  private restoreFromShareLink(): boolean {
     const fragment = this.pendingShareFragment;
     this.pendingShareFragment = null;
-    if (!fragment) return;
+    if (!fragment) return false;
     const state = parseShareState(fragment);
-    if (!state) {
-      this.announceShare('Ignored an invalid share link.');
-      this.clearShareHash();
-      return;
-    }
-
-    const fallback = {
-      functions: this.functions(),
-      viewport: { ...this.viewport } as Viewport,
-    };
-    try {
-      this.applyShareState(state);
-    } catch {
-      // A crafted link must never leave the app half-restored or unbound.
-      this.functions.set(fallback.functions);
-      this.viewport.xMin = fallback.viewport.xMin;
-      this.viewport.xMax = fallback.viewport.xMax;
-      this.viewport.yMin = fallback.viewport.yMin;
-      this.viewport.yMax = fallback.viewport.yMax;
-      this.activeIntegral.set(null);
-      this.activeMultiArea.set(null);
-      this.showSolidTool.set(false);
-      this.announceShare('Ignored an invalid share link.');
-    }
+    const applied = !!state && this.applyOrRollBack(state);
+    if (!applied) this.announceShare('Ignored an invalid share link.');
     this.clearShareHash();
-    this.requestRender();
+    return applied;
   }
 
-  private applyShareState(state: ShareState): void {
+  /** A crafted link or a stale save must never leave the app half-restored. */
+  private applyOrRollBack(state: ShareState, keepViewport = false): boolean {
+    const before = this.buildShareState();
+    try {
+      this.applyShareState(state, keepViewport);
+      return true;
+    } catch {
+      this.applyShareState(before);
+      return false;
+    } finally {
+      this.requestRender();
+    }
+  }
+
+  private onHashChange(): void {
+    this.pendingShareFragment = extractShareFragment(location.hash);
+    if (!this.pendingShareFragment) return;
+    this.history.checkpoint();
+    this.restoreFromShareLink();
+  }
+
+  private restoreAutosave(): boolean {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(AUTOSAVE_KEY);
+    } catch {
+      return false;
+    }
+    const state = saved ? parseShareState(saved) : null;
+    return !!state && this.applyOrRollBack(state);
+  }
+
+  private scheduleAutosave(): void {
+    if (!this.stateRestored) return;
+    if (this.autosaveTimer !== null) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => this.saveNow(), AUTOSAVE_DELAY_MS);
+  }
+
+  private saveNow(): void {
+    if (this.autosaveTimer !== null) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = null;
+    if (!this.stateRestored) return;
+    const state = this.buildShareState();
+    if (this.unsavedLinkKey !== null) {
+      if (contentKey(state) === this.unsavedLinkKey) return;
+      this.unsavedLinkKey = null;
+    }
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(state));
+    } catch {
+      // Storage full or blocked (private mode): this session just is not saved.
+    }
+  }
+
+  onDocumentKeyDown(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || isTextTarget(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) this.undo();
+    else if ((key === 'z' && event.shiftKey) || key === 'y') this.redo();
+    else return;
+    event.preventDefault();
+  }
+
+  undo(): void {
+    this.paramSliders.flush();
+    this.history.observe(this.buildShareState());
+    this.applyHistory(this.history.undo());
+  }
+
+  redo(): void {
+    this.paramSliders.flush();
+    this.applyHistory(this.history.redo());
+  }
+
+  private applyHistory(state: ShareState | null): void {
+    if (!state) return;
+    this.applyOrRollBack(state, true);
+    this.history.adopt(this.buildShareState());
+  }
+
+  private resetTools(): void {
+    this.activeIntegral.set(null);
+    this.activeMultiArea.set(null);
+    this.closeSolidTool();
+    this.solidToolState.curveIndices.set([]);
+    this.calculusState.open.set(false);
+    this.showConicAssistant.set(false);
+    this.limitTexts.set({});
+    this.limitErrors.set({});
+    this.fnIssues.set({});
+  }
+
+  private applyShareState(state: ShareState, keepViewport = false): void {
+    this.paramSliders.flush();
+    this.resetTools();
+    this.angleUnit.set(state.angle ?? 'rad');
     this.functions.set(
       state.functions.map((f) => ({
-        raw: f.raw,
-        ast: null,
-        color: f.color,
+        ...newRow(f.raw, f.color, 'explicit'),
         visible: f.visible,
-        mode: 'explicit' as const,
-        error: null,
         ...(f.slider ? { slider: { ...f.slider } } : {}),
+        ...(f.mode ? { modeOverride: f.mode } : {}),
+        ...Object.fromEntries(RANGE_KEYS.flatMap((k) => (f[k] ? [[k, f[k]]] : []))),
       })),
     );
     // All rows at once: a row may use a slider defined further down.
     this.paramSliders.resolveAll();
+    // A hand-edited link can force a curve type its text cannot be read as: read it as typed.
+    const unfit = this.functions().some((f) => f.modeOverride && !this.fitsMode(f, f.modeOverride));
+    if (unfit) {
+      this.functions.update((fns) =>
+        fns.map((f) =>
+          f.modeOverride && !this.fitsMode(f, f.modeOverride)
+            ? { ...f, modeOverride: undefined }
+            : f,
+        ),
+      );
+      this.paramSliders.resolveAll();
+    }
     this.functions.update((fns) =>
       fns.map((fn, i) => (state.functions[i]?.derivative ? { ...fn, showDerivative: true } : fn)),
     );
     this.interactionState.showTangent.set(!!state.tangent);
+    this.interactionState.showNormal.set(!!state.tangent && !!state.normal);
+    this.gridMode.set(state.grid ?? 'cartesian');
+    this.tableOpenIndex.set(state.table ?? null);
+    this.integralExtras.riemannRule.set(state.riemann?.rule ?? null);
+    if (state.riemann) this.integralExtras.riemannNText.set(state.riemann.n);
 
-    this.viewport.xMin = state.viewport.xMin;
-    this.viewport.xMax = state.viewport.xMax;
-    this.viewport.yMin = state.viewport.yMin;
-    this.viewport.yMax = state.viewport.yMax;
-    // A shared view is shown exactly as saved: don't shift it for the sheet.
-    this.appliedInsetFrac = untracked(() => this.targetInsetFrac());
+    if (!keepViewport) {
+      this.viewport.xMin = state.viewport.xMin;
+      this.viewport.xMax = state.viewport.xMax;
+      this.viewport.yMin = state.viewport.yMin;
+      this.viewport.yMax = state.viewport.yMax;
+      // A shared view is shown exactly as saved: don't shift it for the sheet.
+      this.appliedInsetFrac = untracked(() => this.targetInsetFrac());
+    }
 
     const tool = state.tool;
     if (tool.active === 'integral' && tool.integral) {
@@ -2172,6 +2570,20 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.solidToolState.setShape(tool.solid.shape);
       this.solidToolState.setHeightRatio(tool.solid.heightRatio);
     }
+    const calc = state.calculus;
+    if (calc) {
+      const c = this.calculusState;
+      c.open.set(true);
+      c.mode.set(calc.mode);
+      c.select(calc.fnIndex);
+      c.side.set(calc.side);
+      c.odeMethod.set(calc.odeMethod);
+      for (const key of CALCULUS_TEXT_KEYS) {
+        const text = calc.texts[key];
+        if (text !== undefined) c[key].set(text);
+      }
+    }
+    this.sceneDirty = true;
   }
 
   /** Drops the `#s=...` fragment from the URL once it's been applied (or rejected), so a
@@ -2185,8 +2597,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   exportPng(): void {
     if (!this.isBrowser) return;
     if (this.show3DSolid() && this.hasSolidResult()) {
-      const canvas = this.solid3dRef()?.exportCanvas();
-      if (canvas) downloadCanvasAsPng(canvas, 'graph.png');
+      // 2400×1800 with MSAA can exhaust a phone's GPU memory and lose the context.
+      const width = window.matchMedia?.('(pointer: coarse)').matches ? 1600 : 2400;
+      const url = this.solid3dRef()?.snapshotPng(width, (width * 3) / 4);
+      if (url) downloadUrl(url, 'solid.png');
       else this.announceShare('The 3D view is not ready to export.');
       return;
     }
@@ -2265,6 +2679,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   onInputBlur(): void {
+    this.typingIndex.set(null);
     if (this.blurTimerId !== null) clearTimeout(this.blurTimerId);
     this.blurTimerId = setTimeout(() => this.focusedInputIndex.set(null), 100);
   }
@@ -2300,7 +2715,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
    *  integral/solid-tool selections pointed at the same underlying function.
    *  Shared by drag-and-drop and the keyboard-accessible move up/down controls. */
   private reorderFunction(sourceIndex: number, targetIndex: number): void {
-    this.fnIssues.set({});
+    this.paramSliders.flush();
+    this.history.checkpoint();
     this.functions.update((fns) => {
       const updated = [...fns];
       const [moved] = updated.splice(sourceIndex, 1);
@@ -2335,6 +2751,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       return functionIndices.length < 2 ? null : { ...cfg, functionIndices };
     });
     this.tableOpenIndex.update((i) => (i === null ? null : remapIndex(i, op)));
+    this.fnIssues.update((issues) => {
+      const out: Record<number, string[]> = {};
+      for (const [i, list] of Object.entries(issues)) {
+        const n = remapIndex(Number(i), op);
+        if (n !== null) out[n] = list;
+      }
+      return out;
+    });
   }
 
   /** Label used in the aria-live announcement and aria-labels for the move up/down controls. */
@@ -2411,16 +2835,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   private evalRange(raw: string | undefined, defaultVal: number): number {
-    if (!raw) return defaultVal;
-    const trimmed = raw.trim();
-    if (!trimmed) return defaultVal;
-    const num = Number(trimmed);
-    if (!isNaN(num)) return num;
-    try {
-      return evalConstantExpression(trimmed);
-    } catch {
-      return defaultVal;
-    }
+    return parseLimitText(raw ?? '').value ?? defaultVal;
   }
 
   private parseAll(): void {
@@ -2440,6 +2855,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
    *  (ast, angle unit) and reused — see `compileExpression`), for the trace search. */
   private buildTraceCurves(): TraceCurve[] {
     const au = this.angleUnit();
+    const k = this.angleScale();
     const curves: TraceCurve[] = [];
     this.functions().forEach((fn, index) => {
       if (!fn.visible || !fn.ast) return;
@@ -2467,10 +2883,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
           mode: 'parametric',
           xy: (t: number) => {
             const r = compiled(t, 0);
-            return [r * Math.cos(t), r * Math.sin(t)];
+            return [r * Math.cos(t * k), r * Math.sin(t * k)];
           },
           tMin: this.evalRange(fn.thetaMin, 0),
-          tMax: this.evalRange(fn.thetaMax, 2 * Math.PI),
+          tMax: this.evalRange(fn.thetaMax, this.fullTurn()),
         });
       }
     });
@@ -2485,7 +2901,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         mode: 'parametric',
         xy: (t: number) => [cx(t, 0), cy(t, 0)],
         tMin: this.evalRange(fn.tMin, 0),
-        tMax: this.evalRange(fn.tMax, 2 * Math.PI),
+        tMax: this.evalRange(fn.tMax, this.fullTurn()),
       });
     });
     return curves;
@@ -2512,7 +2928,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const fnsKey = this.functions()
       .map((f) => `${f.mode}:${f.visible}:${f.ast ? '1' : '0'}:${f.raw}`)
       .join('|');
-    return `${v.xMin.toFixed(4)},${v.xMax.toFixed(4)}|${this.angleUnit()}|${fnsKey}`;
+    const span = v.xMax - v.xMin;
+    // Relative to the span: fixed decimals miss a deep zoom and churn on a far-out pan.
+    const view = `${Math.round(v.xMin / (span * 1e-4))},${span.toPrecision(4)}`;
+    return `${view}|${this.angleUnit()}|${fnsKey}`;
   }
 
   /** Recomputes points of interest at once on the first change after an idle spell (a fresh
@@ -2596,15 +3015,37 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       canvas.width = targetWidth;
       canvas.height = targetHeight;
     }
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const scene = (this.sceneCanvas ??= document.createElement('canvas'));
+    if (scene.width !== targetWidth || scene.height !== targetHeight) {
+      scene.width = targetWidth;
+      scene.height = targetHeight;
+      this.sceneDirty = true;
+    }
+    const sceneCtx = scene.getContext('2d');
+    if (!sceneCtx) return;
 
+    const palette = this.canvasTheme.palette();
+    setCanvasPalette(palette);
+    if (this.sceneDirty) {
+      this.sceneDirty = false;
+      sceneCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.drawScene(sceneCtx);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(scene, 0, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.drawPointerOverlay(ctx);
+  }
+
+  private drawScene(ctx: CanvasRenderingContext2D): void {
     const w = this.cssWidth;
     const h = this.cssHeight;
     const au = this.angleUnit();
     const coarse = this.gestureActive;
     const palette = this.canvasTheme.palette();
-    setCanvasPalette(palette);
     const ink = palette.curve;
+    const k = this.angleScale();
 
     if (this.gridMode() === 'cartesian') {
       drawGrid(ctx, this.viewport, w, h);
@@ -2670,14 +3111,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const evalX = (tVal: number) => compiledX(tVal, 0);
         const evalY = (tVal: number) => compiledY(tVal, 0);
         const tMin = this.evalRange(fn.tMin, 0);
-        const tMax = this.evalRange(fn.tMax, 2 * Math.PI);
+        const tMax = this.evalRange(fn.tMax, this.fullTurn());
         drawParametric(ctx, this.viewport, evalX, evalY, tMin, tMax, ink(fn.color), w, h);
       } else if (fn.mode === 'polar') {
         if (!fn.ast) continue;
         const compiled = compileExpression(fn.ast, au);
-        const evalR = (theta: number) => compiled(theta, 0);
-        const thetaMin = this.evalRange(fn.thetaMin, 0);
-        const thetaMax = this.evalRange(fn.thetaMax, 2 * Math.PI);
+        const evalR = (theta: number) => compiled(theta / k, 0);
+        const thetaMin = this.evalRange(fn.thetaMin, 0) * k;
+        const thetaMax = this.evalRange(fn.thetaMax, this.fullTurn()) * k;
         drawPolar(ctx, this.viewport, evalR, thetaMin, thetaMax, ink(fn.color), w, h);
         if (fn.polarSquared) {
           const neg = (theta: number) => -evalR(theta);
@@ -2726,8 +3167,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       const expr = this.functions()[intg.fnIndex];
       if (expr?.ast && expr.visible && expr.mode === 'polar') {
         const r = this.polarRadius(expr as MathExpression & { ast: ExpressionNode }, au);
-        drawPolarSector(ctx, this.viewport, r, intg.a, intg.b, ink(expr.color), w, h);
-      } else if (expr?.ast && expr.visible && expr.mode !== 'explicit-y') {
+        const sector = (theta: number) => r(theta / k);
+        drawPolarSector(ctx, this.viewport, sector, intg.a * k, intg.b * k, ink(expr.color), w, h);
+      } else if (expr?.ast && expr.visible && expr.mode === 'explicit') {
         const compiled = compileExpression(expr.ast, au);
         const fn = (x: number) => compiled(x, 0);
         drawIntegralArea(ctx, this.viewport, fn, intg.a, intg.b, ink(expr.color), w, h);
@@ -2776,7 +3218,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     if (centroid) drawCentroid(ctx, this.viewport, centroid.x, centroid.y, w, h);
 
     if (this.showSolidTool()) {
-      const spec = this.solidToolState.spec();
+      const spec = this.solidToolState.resultSpec();
       const result = this.solidToolState.result();
       if (spec && result) {
         drawSolidRegion(
@@ -2823,11 +3265,18 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const isActive = i === activeIndex;
         const pin = pinned.find((pt) => Math.abs(pt.x - p.x) < 1e-9 && Math.abs(pt.y - p.y) < 1e-9);
         const label =
-          isActive || pin ? `(${p.x.toFixed(3)}, ${p.y.toFixed(3)}) · ${p.label}` : null;
+          isActive || pin ? `(${formatFixed(p.x)}, ${formatFixed(p.y)}) · ${p.label}` : null;
         drawPointOfInterest(ctx, sx, sy, p.x, p.y, label, isActive || !!pin, w, h);
       });
     }
+  }
 
+  private drawPointerOverlay(ctx: CanvasRenderingContext2D): void {
+    const w = this.cssWidth;
+    const h = this.cssHeight;
+    const au = this.angleUnit();
+    const palette = this.canvasTheme.palette();
+    const ink = palette.curve;
     const mouse = this.mousePos();
     if (mouse && !this.isDragging()) {
       const traceCurves = this.buildTraceCurves();
@@ -2881,7 +3330,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         let activeFn: ((x: number) => number) | null = null;
         if (intgFn) {
           const expr = this.functions()[intgFn.fnIndex];
-          if (expr?.ast && expr.visible) {
+          if (expr?.ast && expr.visible && expr.mode === 'explicit') {
             const compiled = compileExpression(expr.ast, au);
             activeFn = (x: number) => compiled(x, 0);
           }

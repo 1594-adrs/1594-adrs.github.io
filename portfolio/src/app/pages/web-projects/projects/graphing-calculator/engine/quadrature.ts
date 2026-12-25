@@ -102,6 +102,9 @@ const MAX_STAGNANT = 12;
 // stall around 1e-6 within the default budget) 'ok' while flagging real failures (sin(1000x)
 // over [0, 10] reports an error of 0.38 on a value of 2.5e-4).
 const INACCURATE_REL = 1e-5;
+const ROUNDOFF_REL = 64 * Number.EPSILON;
+const reportLimit = (tol: number, total: number) =>
+  Math.max(tol, INACCURATE_REL) * Math.max(1, Math.abs(total));
 // Intervals wider than this get extra panel boundaries at 0 and +-10^k (see interestPoints).
 const WIDE_SPAN = 1e3;
 // How many of the strongest sign-change candidates are bisected onto a possible pole (signJumps).
@@ -122,6 +125,10 @@ const KNOWN_RADIUS = 1e-6;
 // A located peak this close (relative to the search window) to a or b is snapped onto it.
 const SNAP_REL = 1e-6;
 const GOLDEN_STEPS = 120;
+// missedPeak samples are offset by the golden ratio so they never line up with the mesh.
+const CHECK_SAMPLES = 1024;
+const CHECK_OFFSET = (Math.sqrt(5) - 1) / 2;
+const CHECK_RATIO = 2;
 
 interface Panel {
   a: number;
@@ -160,8 +167,8 @@ const NODES: Node[] = (() => {
 })();
 
 function evalPanel(f: (x: number) => number, a: number, b: number): Panel {
-  const center = 0.5 * (a + b);
-  const halfLength = 0.5 * (b - a);
+  const center = 0.5 * a + 0.5 * b;
+  const halfLength = 0.5 * b - 0.5 * a;
   let kronrod = 0;
   let gauss = 0;
   let nonFiniteCount = 0;
@@ -317,6 +324,34 @@ function locatePeak(f: (x: number) => number, lo: number, hi: number): number {
   return g1 >= g2 ? x1 : x2;
 }
 
+/**
+ * Peak the panels jumped over (exp(-1E6 x^2) on [-1, 2]: Kronrod and Gauss agree on ~0).
+ * shortcut: features narrower than (b - a) / CHECK_SAMPLES can still slip through; raise
+ * CHECK_SAMPLES (cost: that many evaluations per converged pass) if such integrands matter.
+ */
+function missedPeak(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  pass: Pass,
+  limit: number,
+): number | null {
+  const panels = [...pass.panels].sort((p, q) => p.a - q.a);
+  const spacing = (b - a) / CHECK_SAMPLES;
+  let j = 0;
+  for (let i = 0; i < CHECK_SAMPLES; i++) {
+    const x = a + (i + CHECK_OFFSET) * spacing;
+    while (j < panels.length && panels[j].b < x) j++;
+    const panel = panels[j];
+    if (!panel || panel.a > x) continue;
+    const v = Math.abs(safeEval(f, x));
+    if (v > CHECK_RATIO * panel.maxFiniteAbs && v * spacing > limit) {
+      return locatePeak(f, Math.max(a, x - spacing), Math.min(b, x + spacing));
+    }
+  }
+  return null;
+}
+
 /** The analytic piece of the integral over [lo, hi], the width-d strip next to singular point c. */
 interface Tail {
   c: number;
@@ -345,8 +380,9 @@ type Side = { kind: 'bounded' | 'unknown' } | { kind: 'power'; p: number; tail: 
  * O(d) term of a smooth factor). p < P_MIN means |f| stays bounded (jump, zero, smooth point).
  */
 function classifySide(f: (x: number) => number, c: number, dir: 1 | -1, h: number): Side {
-  // Relative to |c| too: the float c is only within an ulp of the true pole (e.g. pi/2).
-  const base = Math.min(Math.max(1e-9 * h, 1e-8 * Math.abs(c)), 1e-6 * h);
+  // Scaled by |c| (c is an ulp off the true pole), capped so a huge h never probes the far field.
+  const near = Math.max(1e-6, 1e-8 * Math.abs(c));
+  const base = Math.min(Math.max(1e-9 * h, 1e-8 * Math.abs(c)), 1e-6 * h, near);
   const d: number[] = [];
   const v: number[] = [];
   let f0 = NaN;
@@ -364,6 +400,8 @@ function classifySide(f: (x: number) => number, c: number, dir: 1 | -1, h: numbe
     v.push(Math.abs(fx));
   }
   const s = [0, 1, 2].map((k) => Math.log(v[k] / v[k + 1]) / Math.log(d[k + 1] / d[k]));
+  // Flat at the finest scale: a peak narrower than the probes (1/(x^2 + 1E-12)), not a pole.
+  if (s[0] < P_MIN) return { kind: 'bounded' };
   if (Math.abs(s[0] - s[1]) > CLEAN_TOL || Math.abs(s[1] - s[2]) > SCALE_STEP * CLEAN_TOL) {
     return { kind: 'unknown' };
   }
@@ -379,13 +417,14 @@ function classifySide(f: (x: number) => number, c: number, dir: 1 | -1, h: numbe
   return { kind: 'power', p, tail: { c, dir, h, lo, hi, value, error } };
 }
 
-/** Classifies c from both sides; null when neither side is a clean power-law blow-up. */
+/** `breakIfBounded`: a bounded point (a narrow peak that stalled a lineage) is a plain breakpoint. */
 function classifyPoint(
   f: (x: number) => number,
   c: number,
   a: number,
   b: number,
   fences: number[],
+  breakIfBounded = false,
 ): Singularity | null {
   let left = a;
   let right = b;
@@ -399,20 +438,29 @@ function classifyPoint(
     [-1, c - left],
     [1, right - c],
   ];
+  let checked = 0;
+  let bounded = 0;
   for (const [dir, h] of sides) {
     if (!(h > 0)) continue;
+    checked++;
     const side = classifySide(f, c, dir, h);
+    if (side.kind === 'bounded') bounded++;
     if (side.kind !== 'power') continue;
     if (side.p >= 1 - P_MARGIN) divergent = true;
     else tails.push(side.tail);
   }
-  return divergent || tails.length > 0 ? { c, divergent, tails } : null;
+  if (divergent || tails.length > 0) return { c, divergent, tails };
+  return breakIfBounded && checked > 0 && bounded === checked
+    ? { c, divergent: false, tails: [] }
+    : null;
 }
 
 interface Pass {
   total: number;
   totalError: number;
   tailError: number;
+  /** Sum of |panel value|: the integrand's size, which a cancelling total (10^100*x on [-1, 1]) hides. */
+  absTotal: number;
   panels: Panel[];
   divergentPoint?: number;
   undefinedPoint?: number;
@@ -420,6 +468,8 @@ interface Pass {
   forced: boolean;
   /** First panel whose lineage stopped shrinking (see STAGNANT_RATIO). */
   stagnant?: [number, number];
+  /** missedPeak of this pass, once computed. */
+  missed?: number | null;
 }
 
 /**
@@ -442,6 +492,7 @@ function runPass(
   let total = 0;
   let totalError = 0;
   let tailError = 0;
+  let tailAbs = 0;
   let divergentPoint: number | undefined;
   let undefinedPoint: number | undefined;
   let forced = false;
@@ -477,8 +528,8 @@ function runPass(
   // since its estimate can't be trusted - down to a negligible neighbourhood of
   // the trouble point, then classified as 'divergent' or 'undefined'; anything
   // else is queued for normal error-driven refinement.
+  // Never skipped once the budget is spent: a dropped panel silently loses its share of the total.
   const processPanel = (lo: number, hi: number, parent?: Lineage): void => {
-    if (evals >= maxEvals) return;
     const panel = evalPanel(f, lo, hi);
     evals += NODES_PER_PANEL;
 
@@ -524,6 +575,7 @@ function runPass(
     if (tail && tail.hi === boundaries[i + 1]) {
       total += tail.value;
       tailError += tail.error;
+      tailAbs += Math.abs(tail.value);
       continue;
     }
     processPanel(boundaries[i], boundaries[i + 1]);
@@ -541,7 +593,9 @@ function runPass(
     if (worstIdx < 0) break;
 
     const panel = panels[worstIdx];
-    if (panel.b - panel.a <= minWidth) break;
+    // Follows the panel's magnitude ([1, 10] in [1, 1E10] still bisects); 1E-9 is rounding noise.
+    const floor = Math.min(minWidth, 1e-9 * Math.max(Math.abs(panel.a), Math.abs(panel.b), 1));
+    if (panel.b - panel.a <= floor) break;
 
     panels.splice(worstIdx, 1);
     total -= panel.kronrod;
@@ -557,6 +611,7 @@ function runPass(
     total,
     totalError,
     tailError,
+    absTotal: panels.reduce((sum, p) => sum + Math.abs(p.kronrod), tailAbs),
     panels,
     divergentPoint,
     undefinedPoint,
@@ -582,10 +637,10 @@ function nextSingularity(
 ): Singularity | null {
   if (pass.undefinedPoint !== undefined || pass.forced) return null;
   const fences = [...breakpoints, ...singular.map((s) => s.c)];
-  const classify = (c: number) =>
+  const classify = (c: number, breakIfBounded = false) =>
     singular.some((s) => Math.abs(s.c - c) <= KNOWN_RADIUS * (b - a))
       ? null
-      : classifyPoint(f, c, a, b, fences);
+      : classifyPoint(f, c, a, b, fences, breakIfBounded);
   const locate = (lo: number, hi: number) => {
     const w = hi - lo;
     const left = Math.max(a, lo - w);
@@ -596,12 +651,15 @@ function nextSingularity(
     return c;
   };
 
-  if (pass.stagnant) return classify(locate(pass.stagnant[0], pass.stagnant[1]));
+  if (pass.stagnant) return classify(locate(pass.stagnant[0], pass.stagnant[1]), true);
   for (const c of signJumps(f, pass.panels)) {
     const s = classify(c);
     if (s) return s;
   }
-  if (pass.totalError <= tol * Math.max(1, Math.abs(pass.total))) return null;
+  if (pass.totalError <= tol * Math.max(1, Math.abs(pass.total))) {
+    pass.missed = missedPeak(f, a, b, pass, reportLimit(tol, pass.total));
+    return pass.missed === null ? null : classify(pass.missed, true);
+  }
   let worst: Panel | undefined;
   for (const p of pass.panels) if (!worst || p.error > worst.error) worst = p;
   return worst ? classify(locate(worst.a, worst.b)) : null;
@@ -613,6 +671,7 @@ export function integrateAdaptive(
   b: number,
   opts: QuadratureOptions = {},
 ): QuadratureResult {
+  if (Number.isNaN(a) || Number.isNaN(b)) return { value: NaN, error: NaN, status: 'undefined' };
   if (a === b) return { value: 0, error: 0, status: 'ok' };
   if (a > b) {
     const flipped = integrateAdaptive(f, b, a, opts);
@@ -636,7 +695,12 @@ export function integrateAdaptive(
     pass = runPass(f, a, b, tol, maxEvals, breakpoints, singular);
   }
 
-  const { total, divergentPoint, undefinedPoint } = pass;
+  const { divergentPoint, undefinedPoint } = pass;
+  // Below the rounding of the summed panels the total carries no digits: x on [-1, 1] is 0.
+  const total =
+    Number.isFinite(pass.absTotal) && Math.abs(pass.total) <= ROUNDOFF_REL * pass.absTotal
+      ? 0
+      : pass.total;
   const error = pass.totalError + pass.tailError;
   if (divergentPoint !== undefined) {
     return { value: total, error, status: 'divergent', badPoint: divergentPoint };
@@ -644,7 +708,14 @@ export function integrateAdaptive(
   if (undefinedPoint !== undefined) {
     return { value: total, error, status: 'undefined', badPoint: undefinedPoint };
   }
-  if (error > Math.max(tol, INACCURATE_REL) * Math.max(1, Math.abs(total))) {
+  if (!Number.isFinite(total) || Number.isNaN(error)) {
+    return { value: total, error: Infinity, status: 'inaccurate' };
+  }
+  const limit = reportLimit(tol, total);
+  if (
+    error > reportLimit(tol, Math.max(Math.abs(total), pass.absTotal)) ||
+    (pass.missed !== undefined ? pass.missed : missedPeak(f, a, b, pass, limit)) !== null
+  ) {
     return { value: total, error, status: 'inaccurate' };
   }
   return { value: total, error, status: 'ok' };

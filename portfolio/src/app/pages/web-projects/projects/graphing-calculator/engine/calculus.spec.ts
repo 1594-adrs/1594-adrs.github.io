@@ -47,5 +47,11 @@ describe('calculus', () => {
       const area = areaSingle((x: number) => x * x, 0, 1);
       expect(area).toBeCloseTo(1 / 3, 4);
     });
+
+    it('returns large finite areas instead of Infinity', () => {
+      expect(areaSingle((x: number) => x * x, 0, 1e6) / (1e18 / 3)).toBeCloseTo(1, 9);
+      expect(areaSingle((x: number) => 1e100 * x, -1, 1) / 1e100).toBeCloseTo(1, 9);
+      expect(areaSingle(Math.exp, 0, 700) / Math.expm1(700)).toBeCloseTo(1, 9);
+    });
   });
 });
