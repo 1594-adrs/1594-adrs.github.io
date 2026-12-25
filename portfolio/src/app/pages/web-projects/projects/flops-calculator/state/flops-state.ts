@@ -91,7 +91,9 @@ export class FlopsState {
     }
   }
 
-  readonly plan = computed(() => this.allocFor(this.spec()));
+  readonly plan = computed(() => this.allocFor(this.spec()), {
+    equal: (a, b) => a.N === b.N && a.D === b.D && a.C === b.C,
+  });
   readonly planLoss = computed(() => loss(this.spec(), this.plan().N, this.plan().D));
   readonly planIssues = computed(() => rangeIssues(this.law().range, this.plan()));
 
