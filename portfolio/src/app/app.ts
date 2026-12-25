@@ -9,7 +9,7 @@ import {
   AfterViewChecked,
   PLATFORM_ID,
 } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
@@ -30,6 +30,7 @@ import { PROFILE, SOCIAL_NETWORKS } from './shared/data/portfolio.data';
 })
 export class AppComponent implements OnInit, OnDestroy, AfterViewChecked {
   private router = inject(Router);
+  private location = inject(Location);
   private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private sub?: Subscription;
   private scrollbarQuery?: MediaQueryList;
@@ -44,7 +45,8 @@ export class AppComponent implements OnInit, OnDestroy, AfterViewChecked {
   navbar = viewChild(Navbar);
 
   ngOnInit() {
-    this.updateState(this.router.url);
+    // router.url is still '/' here: it flashed the portfolio shell over /web-projects pages.
+    this.updateState(this.location.path());
     this.sub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
