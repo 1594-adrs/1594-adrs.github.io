@@ -3,19 +3,24 @@ import { ChartSeries } from '../chart/chart.model';
 import { LogChart } from '../chart/log-chart';
 import { SERIES_COLORS } from '../chart/palette';
 import { QuantityInput } from '../components/quantity-input';
-import { ARCHITECTURE_PRESETS, Architecture, decodeBound, getPreset } from '../engine/architecture';
+import {
+  ARCHITECTURE_PRESETS,
+  Architecture,
+  decodeBound,
+  editArchitecture,
+  getPreset,
+} from '../engine/architecture';
 import { bytes, count, duration, percent, sci } from '../engine/format';
 import { peakFor } from '../engine/hardware';
 import { FlopsState } from '../state/flops-state';
-
-type IntField = 'layers' | 'dModel' | 'heads' | 'kvHeads' | 'headDim' | 'ffn' | 'vocab' | 'context';
+import { ARCH_LIMITS, ArchField, readField } from '../state/limits';
 
 @Component({
   selector: 'app-architecture-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QuantityInput, LogChart],
   templateUrl: './architecture-section.html',
-  styleUrls: ['../flops-shared.css', './architecture-section.css'],
+  styleUrl: './architecture-section.css',
 })
 export class ArchitectureSection {
   readonly fs = inject(FlopsState);
@@ -25,8 +30,9 @@ export class ArchitectureSection {
   readonly bytes = bytes;
   readonly duration = duration;
   readonly percent = percent;
+  readonly limits = ARCH_LIMITS;
 
-  readonly fields: { key: IntField; label: string }[] = [
+  readonly fields: { key: ArchField; label: string }[] = [
     { key: 'layers', label: 'Layers' },
     { key: 'dModel', label: 'Model width d' },
     { key: 'heads', label: 'Query heads' },
@@ -44,16 +50,15 @@ export class ArchitectureSection {
     if (p) this.fs.patch({ presetId: id, arch: { ...p.arch } });
   }
 
-  setField(key: IntField, raw: string): void {
-    const v = Math.round(Number(raw));
-    if (!Number.isFinite(v) || v < 1) return;
-    const arch: Architecture = { ...this.fs.state().arch, [key]: v };
-    arch.kvHeads = Math.min(arch.kvHeads, arch.heads);
-    this.fs.patch({ arch, presetId: 'custom' });
+  setField(key: ArchField, field: HTMLInputElement): void {
+    const current = this.fs.state().arch[key];
+    const value = Math.round(readField(field, current, ARCH_LIMITS[key]));
+    if (value !== current) this.setArch({ [key]: value });
+    field.value = String(this.fs.state().arch[key]);
   }
 
   setArch(p: Partial<Architecture>): void {
-    this.fs.patch({ arch: { ...this.fs.state().arch, ...p }, presetId: 'custom' });
+    this.fs.patch({ arch: editArchitecture(this.fs.state().arch, p), presetId: 'custom' });
   }
 
   usePlan(): void {

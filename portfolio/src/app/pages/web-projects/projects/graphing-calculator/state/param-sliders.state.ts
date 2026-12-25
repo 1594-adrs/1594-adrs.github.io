@@ -2,7 +2,7 @@ import { computed, inject, Injectable, PLATFORM_ID, signal, type OnDestroy } fro
 import { isPlatformBrowser } from '@angular/common';
 import type { WritableSignal } from '@angular/core';
 import type { MathExpression, SliderBounds } from '../models/calculator.models';
-import { MAX_SLIDER_ROWS } from '../models/calculator.models';
+import { MAX_ROWS, MAX_SLIDER_ROWS } from '../models/calculator.models';
 import { isParamName, sliderName } from '../engine/mode-detector';
 import {
   formatSliderValue,
@@ -196,9 +196,8 @@ export class ParamSlidersState implements OnDestroy {
   /** "add slider: a": appends the row `a = 1`. False when slider rows are full or `a` is defined. */
   addSlider(name: string): boolean {
     const fns = this.functions();
-    if (!isParamName(name) || fns.filter((f) => f.mode === 'slider').length >= MAX_SLIDER_ROWS) {
-      return false;
-    }
+    const sliders = fns.filter((f) => f.mode === 'slider').length;
+    if (!isParamName(name) || sliders >= MAX_SLIDER_ROWS || fns.length >= MAX_ROWS) return false;
     if (sliderEnv(fns.map((f) => f.raw)).claimed.has(name)) return false;
     const row: MathExpression = withRowId({
       raw: '',

@@ -347,9 +347,9 @@
                 <button
                   type="button"
                   class="add-slider-btn"
-                  [disabled]="sliderRowCount() >= MAX_SLIDER_ROWS"
+                  [disabled]="slidersFull()"
                   [title]="
-                    sliderRowCount() >= MAX_SLIDER_ROWS
+                    slidersFull()
                       ? 'Limit of ' + MAX_SLIDER_ROWS + ' sliders reached'
                       : 'Add a slider row for ' + name
                   "
@@ -466,23 +466,19 @@
       <button
         class="add-expression-btn"
         (click)="addFunction()"
-        [disabled]="curveRowCount() >= MAX_CURVE_ROWS"
+        [disabled]="curvesFull()"
         [attr.aria-label]="
-          curveRowCount() >= MAX_CURVE_ROWS
+          curvesFull()
             ? 'Add expression, limit of ' + MAX_CURVE_ROWS + ' expressions reached'
             : 'Add expression'
         "
         [title]="
-          curveRowCount() >= MAX_CURVE_ROWS
-            ? 'Limit of ' + MAX_CURVE_ROWS + ' expressions reached'
-            : 'Add expression'
+          curvesFull() ? 'Limit of ' + MAX_CURVE_ROWS + ' expressions reached' : 'Add expression'
         "
       >
         <app-icon name="plus" />
         <span>{{
-          curveRowCount() >= MAX_CURVE_ROWS
-            ? 'Limit of ' + MAX_CURVE_ROWS + ' reached'
-            : 'Add expression'
+          curvesFull() ? 'Limit of ' + MAX_CURVE_ROWS + ' reached' : 'Add expression'
         }}</span>
       </button>
 
@@ -866,7 +862,6 @@
             [sweepT]="solidToolState.sweepT()"
             [color]="solid3dColor()"
             [palette]="canvasTheme.palette().scene"
-            [visible]="show3DSolid()"
             [bottomInset]="solidSheetInset()"
           />
         } @placeholder {

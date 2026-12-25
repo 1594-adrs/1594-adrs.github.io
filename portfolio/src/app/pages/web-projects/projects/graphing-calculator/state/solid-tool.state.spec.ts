@@ -160,6 +160,8 @@ describe('SolidToolState', () => {
     state.setB('1');
     state.setSweepT(0.5);
     expect(state.sweepArea()).toBeCloseTo(Math.PI * 0.25, 5);
+    state.setSweepT(3);
+    expect(state.sweepArea()).toBeNull();
   });
 
   it('does not offer polar or parametric rows, and says why', () => {

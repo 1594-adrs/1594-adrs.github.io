@@ -182,12 +182,12 @@ describe('share-state', () => {
       }
     });
 
-    it('rejects more than 10 curves, more than 10 sliders and over-long raw (2MB style)', () => {
+    it('rejects more than 20 rows and over-long raw (2MB style), whatever the mix of curves and sliders', () => {
       const f = { raw: 'x', color: '#00ff88', visible: true };
       const sl = { raw: 'a = 1', color: '#00ff88', visible: true };
-      expect(parseShareState(enc({ ...base(), functions: Array(11).fill(f) }))).toBeNull();
-      expect(parseShareState(enc({ ...base(), functions: Array(11).fill(sl) }))).toBeNull();
-      expect(parseShareState(enc({ ...base(), functions: Array(10).fill(f) }))).not.toBeNull();
+      expect(parseShareState(enc({ ...base(), functions: Array(21).fill(f) }))).toBeNull();
+      expect(parseShareState(enc({ ...base(), functions: Array(11).fill(sl) }))).not.toBeNull();
+      expect(parseShareState(enc({ ...base(), functions: Array(11).fill(f) }))).not.toBeNull();
       const huge = { ...f, raw: 'x'.repeat(2_000_000) };
       expect(parseShareState(enc({ ...base(), functions: [huge] }))).toBeNull();
     });
