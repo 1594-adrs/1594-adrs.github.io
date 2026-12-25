@@ -1,6 +1,6 @@
 import type { CurveMode, OverlapMode } from '../models/calculator.models';
 import { FUNCTION_COLORS } from '../utils/color';
-import { MAX_CURVE_ROWS, MAX_SLIDER_ROWS } from '../models/calculator.models';
+import { MAX_ROWS } from '../models/calculator.models';
 import { sliderName } from '../engine/mode-detector';
 import type { CrossSectionShape, SolidMethod } from '../engine/solids/solid.types';
 import type { RiemannRule } from '../engine/riemann';
@@ -162,7 +162,6 @@ function decodeIntegralBound(v: unknown): number | null {
 }
 
 /** Rows in a link: curves and sliders are capped separately (see parseShareState). */
-const MAX_FUNCTIONS = MAX_CURVE_ROWS + MAX_SLIDER_ROWS;
 /** Longest row text, in the app and in links (the parser caps each parsed piece at the same). */
 export const MAX_RAW_LENGTH = 500;
 /** Looser than what Viewport.zoom/pan can reach, so a saved view never fails the check. */
@@ -171,7 +170,7 @@ const MIN_RELATIVE_WIDTH = Number.EPSILON * 100;
 const DEFAULT_VIEWPORT: ShareViewport = { xMin: -10, xMax: 10, yMin: -7, yMax: 7 };
 const MAX_TOOL_BOUND = 1e6;
 const MAX_BOUND_TEXT_LENGTH = 100;
-const MAX_CURVES = MAX_FUNCTIONS;
+const MAX_CURVES = MAX_ROWS;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const METHODS: readonly string[] = ['disk-washer', 'shell', 'cross-section'];
 const SHAPES: readonly string[] = [
@@ -385,16 +384,13 @@ export function parseShareState(encoded: string): ShareState | null {
     if (!isRecord(parsed)) return null;
     if (!READABLE_VERSIONS.includes(parsed['v'])) return null;
     const rawFunctions = parsed['functions'];
-    if (!Array.isArray(rawFunctions) || rawFunctions.length > MAX_FUNCTIONS) return null;
+    if (!Array.isArray(rawFunctions) || rawFunctions.length > MAX_ROWS) return null;
     const functions: ShareFunction[] = [];
     for (let i = 0; i < rawFunctions.length; i++) {
       const fn = sanitizeFunction(rawFunctions[i], i);
       if (!fn) return null;
       functions.push(fn);
     }
-    // Over-cap links are rejected whole (not trimmed): trimming would shift row indices the tools use.
-    const sliders = functions.filter((f) => sliderName(f.raw) !== null).length;
-    if (sliders > MAX_SLIDER_ROWS || functions.length - sliders > MAX_CURVE_ROWS) return null;
     const raw = parsed['viewport'];
     const viewport = isValidViewport(raw) ? raw : DEFAULT_VIEWPORT;
     const tool = sanitizeTool(parsed['tool']);
