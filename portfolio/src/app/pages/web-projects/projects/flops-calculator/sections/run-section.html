@@ -8,15 +8,14 @@
     halved). Prices and grid intensity are list values from 2026-12-24 and change often.
   </p>
 
-  <div class="grid">
+  <div class="fields">
     <label class="field">
       Accelerator
-      <select
-        [value]="fs.state().acceleratorId"
-        (change)="fs.patch({ acceleratorId: $any($event.target).value })"
-      >
+      <select (change)="fs.patch({ acceleratorId: $any($event.target).value })">
         @for (a of accelerators; track a.id) {
-          <option [value]="a.id">{{ a.name }} ({{ a.year }})</option>
+          <option [value]="a.id" [selected]="a.id === fs.state().acceleratorId">
+            {{ a.name }} ({{ a.year }})
+          </option>
         }
       </select>
     </label>
@@ -72,7 +71,7 @@
     Published MFU: GPT-3 21%, Gopher 33%, Llama 3 405B 38–43%, PaLM 46%, MegaScale 55%.
   </p>
 
-  <dl class="stats" aria-live="polite">
+  <dl class="stats thirds" aria-live="polite">
     <div class="stat">
       <dt>Compute</dt>
       <dd>{{ sci(fs.runFlops()) }} FLOP</dd>
@@ -108,9 +107,12 @@
     </div>
   </dl>
 
-  <details class="assumptions">
-    <summary>Price, power and grid assumptions</summary>
-    <div class="grid">
+  <details class="fold">
+    <summary>
+      Price, power and grid assumptions
+      <small>{{ money(fs.state().price) }}/h, PUE {{ fs.state().pue }}</small>
+    </summary>
+    <div class="fields">
       <label class="field">
         Price per device-hour (USD)
         <input
@@ -179,62 +181,88 @@
   </details>
 
   <h3>Where this run sits</h3>
-  <svg
-    class="ruler"
-    [attr.viewBox]="'0 0 ' + RW + ' ' + RH"
-    role="img"
-    aria-label="Log-scale ruler of training compute with published runs and legal thresholds; the tables below list the same values."
-  >
-    <rect [attr.width]="RW" [attr.height]="RH" [attr.fill]="ink.surface" />
-    <line x1="20" [attr.x2]="RW - 20" y1="100" y2="100" [attr.stroke]="ink.axis" />
-    @for (t of ruler().ticks; track t.label) {
-      <line [attr.x1]="t.px" [attr.x2]="t.px" y1="100" y2="105" [attr.stroke]="ink.axis" />
-      <text [attr.x]="t.px" y="120" text-anchor="middle" font-size="10" [attr.fill]="ink.muted">
-        {{ t.label }}
-      </text>
-    }
-    @for (t of ruler().thresholds; track t.label) {
-      <line
-        [attr.x1]="t.px"
-        [attr.x2]="t.px"
-        y1="10"
-        y2="100"
-        stroke="#ffaa00"
-        stroke-dasharray="3 3"
-      />
-    }
-    @for (r of ruler().refs; track r.label) {
-      <circle [attr.cx]="r.px" cy="100" r="3.5" [attr.fill]="ink.muted" />
-      <text
-        [attr.x]="r.px"
-        [attr.y]="40 + r.row * 18"
-        text-anchor="middle"
-        font-size="10"
-        [attr.fill]="ink.muted"
-      >
-        {{ r.label }}
-      </text>
-    }
-    <polygon
-      [attr.points]="
-        ruler().plan - 6 + ',138 ' + (ruler().plan + 6) + ',138 ' + ruler().plan + ',128'
-      "
-      [attr.fill]="ink.text"
-    />
-    <text
-      [attr.x]="ruler().plan"
-      y="148"
-      text-anchor="middle"
-      font-size="10"
-      [attr.fill]="ink.text"
+  <div class="ruler" #rulerBox>
+    <svg
+      [attr.viewBox]="'0 0 ' + RW() + ' ' + ruler().height"
+      role="img"
+      aria-label="Log-scale ruler of training compute with published runs and legal thresholds; the tables below list the same values."
     >
-      this run
-    </text>
-  </svg>
+      <rect [attr.width]="RW()" [attr.height]="ruler().height" [attr.fill]="ink.surface" />
+      @for (t of ruler().thresholds; track t.label) {
+        <line
+          [attr.x1]="t.px"
+          [attr.x2]="t.px"
+          [attr.y1]="t.y - 10"
+          [attr.y2]="ruler().axis"
+          [attr.stroke]="ink.threshold"
+          stroke-dasharray="3 3"
+        />
+      }
+      @for (r of ruler().refs; track r.label) {
+        <line
+          [attr.x1]="r.px"
+          [attr.x2]="r.px"
+          [attr.y1]="r.y + 4"
+          [attr.y2]="ruler().axis"
+          [attr.stroke]="ink.axis"
+        />
+        <circle [attr.cx]="r.px" [attr.cy]="ruler().axis" r="4" [attr.fill]="ink.text" />
+      }
+      @for (r of ruler().labels; track r.label) {
+        <text
+          [attr.x]="r.x"
+          [attr.y]="r.y"
+          font-size="12"
+          [attr.fill]="r.fill"
+          [attr.stroke]="ink.surface"
+          stroke-width="4"
+          paint-order="stroke"
+        >
+          {{ r.label }}
+        </text>
+      }
+      <line
+        [attr.x1]="PAD"
+        [attr.x2]="RW() - PAD"
+        [attr.y1]="ruler().axis"
+        [attr.y2]="ruler().axis"
+        [attr.stroke]="ink.axis"
+      />
+      @for (t of ruler().ticks; track t.label) {
+        <text
+          [attr.x]="t.px"
+          [attr.y]="ruler().axis + 20"
+          text-anchor="middle"
+          font-size="12"
+          [attr.fill]="ink.muted"
+        >
+          {{ t.label }}
+        </text>
+      }
+      <line
+        [attr.x1]="ruler().plan"
+        [attr.x2]="ruler().plan"
+        [attr.y1]="ruler().axis - 8"
+        [attr.y2]="ruler().axis + 8"
+        [attr.stroke]="ink.plan"
+        stroke-width="3"
+      />
+      <text
+        [attr.x]="ruler().plan"
+        [attr.y]="ruler().axis + 40"
+        text-anchor="middle"
+        font-size="12"
+        [attr.fill]="ink.plan"
+      >
+        This run
+      </text>
+    </svg>
+  </div>
 
-  <div class="table-wrap">
+  <h3>Legal compute thresholds (as of 2026-12-24)</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Legal compute thresholds">
     <table class="data">
-      <caption>
+      <caption class="sr-only">
         Legal compute thresholds (as of 2026-12-24)
       </caption>
       <thead>
@@ -253,7 +281,7 @@
             </th>
             <td>{{ sci(t.flops, 1) }}</td>
             <td>{{ t.status }}</td>
-            <td>{{ t.crossed ? 'Above' : 'Below' }}</td>
+            <td [class.bad]="t.crossed">{{ t.crossed ? 'Above' : 'Below' }}</td>
           </tr>
         }
       </tbody>
@@ -268,42 +296,48 @@
     (data downloaded {{ epoch.date }}); many models have no estimate.
   </p>
 
-  <div class="table-wrap">
-    <table class="data">
-      <caption>
-        Published runs: reported compute against 6ND
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">Model</th>
-          <th scope="col">N</th>
-          <th scope="col">D</th>
-          <th scope="col">Compute</th>
-          <th scope="col">6ND</th>
-          <th scope="col">Kind</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (r of refs; track r.id) {
+  <details class="fold">
+    <summary>
+      <h3>Published runs: reported compute against 6ND</h3>
+      <small>{{ refs.length }} models</small>
+    </summary>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="Published runs">
+      <table class="data">
+        <caption class="sr-only">
+          Published runs: reported compute against 6ND
+        </caption>
+        <thead>
           <tr>
-            <th scope="row">
-              <a [href]="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a>
-            </th>
-            <td>
-              {{ count(r.params)
-              }}{{ r.activeParams ? ' (' + count(r.activeParams) + ' active)' : '' }}
-            </td>
-            <td>{{ count(r.tokens) }}</td>
-            <td>{{ sci(r.compute) }}</td>
-            <td>{{ sci(6 * (r.activeParams ?? r.params) * r.tokens) }}</td>
-            <td [title]="r.computeNote">{{ r.computeKind }}</td>
+            <th scope="col">Model</th>
+            <th scope="col">N</th>
+            <th scope="col">D</th>
+            <th scope="col">Compute</th>
+            <th scope="col">6ND</th>
+            <th scope="col">Kind</th>
           </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-  <p class="note">
-    Matching 6ND against GPT-3 or Llama 3 proves little: their reported figures are themselves 6ND.
-    Hoffmann et al. (Table A4) counted every layer and found 0.99–1.10 times 6ND.
-  </p>
+        </thead>
+        <tbody>
+          @for (r of refs; track r.id) {
+            <tr>
+              <th scope="row">
+                <a [href]="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a>
+              </th>
+              <td>
+                {{ count(r.params)
+                }}{{ r.activeParams ? ' (' + count(r.activeParams) + ' active)' : '' }}
+              </td>
+              <td>{{ count(r.tokens) }}</td>
+              <td>{{ sci(r.compute) }}</td>
+              <td>{{ sci(6 * (r.activeParams ?? r.params) * r.tokens) }}</td>
+              <td [title]="r.computeNote">{{ r.computeKind }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Matching 6ND against GPT-3 or Llama 3 proves little: their reported figures are themselves
+      6ND. Hoffmann et al. (Table A4) counted every layer and found 0.99–1.10 times 6ND.
+    </p>
+  </details>
 </section>

@@ -53,6 +53,7 @@ export class BudgetSection {
         label: law.name,
         color: SERIES_COLORS[i],
         dashed: law.status === 'heuristic',
+        width: law.id === this.fs.state().lawId ? 3.5 : 1.5,
         points: this.budgets.map((C) => ({ x: C, y: allocate(spec, C).N })),
       };
     }),

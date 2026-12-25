@@ -8,22 +8,22 @@
     say when it is an extrapolation.
   </p>
 
-  <div class="grid inputs">
-    <fieldset>
-      <legend>What do you know?</legend>
-      @for (m of modes; track m.id) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="plan-mode"
-            [value]="m.id"
-            [checked]="fs.state().mode === m.id"
-            (change)="setMode(m.id)"
-          />
-          {{ m.label }}
-        </label>
-      }
-    </fieldset>
+  <fieldset class="segmented">
+    <legend>What do you know?</legend>
+    @for (m of modes; track m.id) {
+      <label class="choice">
+        <input
+          type="radio"
+          name="plan-mode"
+          [value]="m.id"
+          [checked]="fs.state().mode === m.id"
+          (change)="setMode(m.id)"
+        />
+        {{ m.label }}
+      </label>
+    }
+  </fieldset>
+  <div class="fields inputs">
     @switch (fs.state().mode) {
       @case ('compute') {
         <app-quantity-input
@@ -76,9 +76,9 @@
     }
     <label class="field">
       Scaling law
-      <select [value]="fs.state().lawId" (change)="fs.patch({ lawId: $any($event.target).value })">
+      <select (change)="fs.patch({ lawId: $any($event.target).value })">
         @for (l of laws; track l.id) {
-          <option [value]="l.id">
+          <option [value]="l.id" [selected]="l.id === fs.state().lawId">
             {{ l.name }}{{ l.status === 'heuristic' ? ' (heuristic)' : '' }}
           </option>
         }
@@ -86,7 +86,7 @@
     </label>
   </div>
 
-  <dl class="stats" aria-live="polite">
+  <dl class="stats key" aria-live="polite">
     <div class="stat">
       <dt>Parameters N</dt>
       <dd>{{ count(fs.plan().N) }}</dd>
@@ -151,8 +151,8 @@
     </p>
   }
 
-  <h3>All laws, same question</h3>
-  <div class="table-wrap">
+  <h3 id="laws" tabindex="-1">All laws, same question</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="All laws compared">
     <table class="data">
       <caption class="sr-only">
         Allocation under every law{{
@@ -162,12 +162,12 @@
       <thead>
         <tr>
           <th scope="col">Law</th>
-          <th scope="col">Type</th>
           <th scope="col">N</th>
           <th scope="col">D</th>
           <th scope="col">Tokens / param</th>
           <th scope="col">Loss of your plan</th>
           <th scope="col">In fitted range</th>
+          <th scope="col">Type</th>
         </tr>
       </thead>
       <tbody>
@@ -184,14 +184,14 @@
                 <span class="dot" [style.background]="colorOf(row.id)"></span>{{ row.name }}
               </label>
             </th>
-            <td>
-              <span class="badge" [class]="row.status">{{ row.status }}</span>
-            </td>
             <td>{{ count(row.alloc.N) }}</td>
             <td>{{ count(row.alloc.D) }}</td>
             <td>{{ sci(row.alloc.D / row.alloc.N, 2) }}</td>
             <td>{{ row.planLoss > 0 ? sci(row.planLoss, 3) : '—' }}</td>
-            <td>{{ row.outOfRange ? 'No' : 'Yes' }}</td>
+            <td [class.bad]="row.outOfRange">{{ row.outOfRange ? 'No' : 'Yes' }}</td>
+            <td>
+              <span class="badge" [class]="row.status">{{ row.status }}</span>
+            </td>
           </tr>
         }
       </tbody>
@@ -219,7 +219,7 @@
     fileName="compute-optimal-parameters"
   />
 
-  <h3>Inference demand and limited data</h3>
+  <h3 id="demand" tabindex="-1">Inference demand and limited data</h3>
   <div class="grid">
     <div class="panel">
       <app-quantity-input

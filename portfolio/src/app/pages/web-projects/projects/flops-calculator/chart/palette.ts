@@ -17,6 +17,7 @@ export const CHART_INK = {
   muted: '#9c9cb4',
   grid: '#2a2a3c',
   axis: '#4a4a66',
-  region: 'rgba(255, 170, 0, 0.08)',
-  regionText: '#ffaa00',
+  region: 'rgba(255, 170, 0, 0.28)',
+  threshold: '#ffaa00',
+  plan: '#00ff88',
 };

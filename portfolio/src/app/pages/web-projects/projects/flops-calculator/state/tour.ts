@@ -22,7 +22,7 @@ export const TOUR: readonly TourStep[] = [
   {
     title: 'Laws disagree, and they extrapolate',
     body: 'Meta’s own law asks for about 16T tokens, close to the 15.6T they used. Other laws ask for very different models. Every published fit stops near 10²² FLOP, so all of them are extrapolating here by more than a factor of 1,000.',
-    target: 'budget',
+    target: 'laws',
     patch: () => ({ lawId: 'epoch2024' }),
   },
   {
@@ -44,7 +44,7 @@ export const TOUR: readonly TourStep[] = [
   {
     title: 'Pay for inference too',
     body: 'If the model will serve 10 trillion tokens, a smaller model trained longer reaches the same loss for less total compute (Sardana et al. 2024). That is why Llama trained far past the Chinchilla ratio.',
-    target: 'budget',
+    target: 'demand',
     patch: () => ({ inferenceTokens: 1e13 }),
   },
   {

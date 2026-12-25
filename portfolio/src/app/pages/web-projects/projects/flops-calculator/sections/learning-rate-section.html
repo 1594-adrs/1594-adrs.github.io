@@ -5,7 +5,7 @@
     divided by the batch in tokens). There is no accepted scaling law for the learning rate: the
     published formulas below are fits to one team’s setup and are labelled as such.
   </p>
-  <div class="grid">
+  <div class="fields">
     <label class="field">
       Shape
       <select
@@ -82,7 +82,7 @@
   />
 
   <h3>What the literature says for your plan</h3>
-  <div class="table-wrap">
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Learning-rate rules">
     <table class="data">
       <caption class="sr-only">
         Learning-rate fits and rules for the current plan
@@ -92,7 +92,7 @@
           <th scope="col">Rule</th>
           <th scope="col">Value</th>
           <th scope="col">Kind</th>
-          <th scope="col">Basis</th>
+          <th scope="col" class="txt">Basis</th>
         </tr>
       </thead>
       <tbody>
@@ -110,36 +110,41 @@
     </table>
   </div>
 
-  <h3>Published schedules</h3>
-  <div class="table-wrap">
-    <table class="data">
-      <caption class="sr-only">
-        Peak learning rates reported for known models
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">Model</th>
-          <th scope="col">Parameters</th>
-          <th scope="col">Peak</th>
-          <th scope="col">Shape</th>
-          <th scope="col">Source</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (p of published; track p.model) {
+  <details class="fold">
+    <summary>
+      <h3>Published schedules</h3>
+      <small>{{ published.length }} models</small>
+    </summary>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="Published schedules">
+      <table class="data">
+        <caption class="sr-only">
+          Peak learning rates reported for known models
+        </caption>
+        <thead>
           <tr>
-            <th scope="row">{{ p.model }}</th>
-            <td>{{ count(p.params) }}</td>
-            <td>{{ sci(p.peak, 2) }}</td>
-            <td class="wrap">{{ p.shape }}</td>
-            <td>{{ p.source }}</td>
+            <th scope="col">Model</th>
+            <th scope="col">Parameters</th>
+            <th scope="col">Peak</th>
+            <th scope="col" class="txt">Shape</th>
+            <th scope="col">Source</th>
           </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-  <p class="note">
-    Larger models use smaller peaks, but the published values do not lie on one curve: batch,
-    optimizer and data differ between teams.
-  </p>
+        </thead>
+        <tbody>
+          @for (p of published; track p.model) {
+            <tr>
+              <th scope="row">{{ p.model }}</th>
+              <td>{{ count(p.params) }}</td>
+              <td>{{ sci(p.peak, 2) }}</td>
+              <td class="wrap">{{ p.shape }}</td>
+              <td>{{ p.source }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Larger models use smaller peaks, but the published values do not lie on one curve: batch,
+      optimizer and data differ between teams.
+    </p>
+  </details>
 </section>

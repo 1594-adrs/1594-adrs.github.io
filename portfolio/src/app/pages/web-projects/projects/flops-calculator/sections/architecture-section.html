@@ -8,48 +8,61 @@
     by memory bandwidth.
   </p>
 
-  <div class="grid">
+  <div class="fields model">
     <label class="field">
       Model
-      <select [value]="fs.state().presetId" (change)="loadPreset($any($event.target).value)">
+      <select (change)="loadPreset($any($event.target).value)">
         @for (p of presets; track p.id) {
-          <option [value]="p.id">{{ p.name }}</option>
+          <option [value]="p.id" [selected]="p.id === fs.state().presetId">{{ p.name }}</option>
         }
-        <option value="custom" [disabled]="true">Custom (edited)</option>
+        <option value="custom" [disabled]="true" [selected]="fs.state().presetId === 'custom'">
+          Custom (edited)
+        </option>
       </select>
-    </label>
-    @for (f of fields; track f.key) {
-      <label class="field">
-        {{ f.label }}
-        <input
-          class="num"
-          type="number"
-          min="1"
-          step="1"
-          [value]="fs.state().arch[f.key]"
-          (change)="setField(f.key, $any($event.target).value)"
-        />
-      </label>
-    }
-    <label class="field">
-      Feed-forward type
-      <select
-        [value]="fs.state().arch.ffnType"
-        (change)="setArch({ ffnType: $any($event.target).value })"
-      >
-        <option value="swiglu">SwiGLU (3 matrices)</option>
-        <option value="gelu">GeLU (2 matrices)</option>
-      </select>
-    </label>
-    <label class="choice">
-      <input
-        type="checkbox"
-        [checked]="fs.state().arch.tiedEmbeddings"
-        (change)="setArch({ tiedEmbeddings: $any($event.target).checked })"
-      />
-      Tied input and output embeddings
     </label>
   </div>
+  <details class="fold">
+    <summary>
+      Edit layers, heads and sizes
+      <small
+        >{{ fs.state().arch.layers }} layers, width {{ fs.state().arch.dModel }}, context
+        {{ fs.state().arch.context }}</small
+      >
+    </summary>
+    <div class="fields">
+      @for (f of fields; track f.key) {
+        <label class="field">
+          {{ f.label }}
+          <input
+            class="num"
+            type="number"
+            min="1"
+            step="1"
+            [value]="fs.state().arch[f.key]"
+            (change)="setField(f.key, $any($event.target).value)"
+          />
+        </label>
+      }
+      <label class="field">
+        Feed-forward type
+        <select
+          [value]="fs.state().arch.ffnType"
+          (change)="setArch({ ffnType: $any($event.target).value })"
+        >
+          <option value="swiglu">SwiGLU (3 matrices)</option>
+          <option value="gelu">GeLU (2 matrices)</option>
+        </select>
+      </label>
+      <label class="choice">
+        <input
+          type="checkbox"
+          [checked]="fs.state().arch.tiedEmbeddings"
+          (change)="setArch({ tiedEmbeddings: $any($event.target).checked })"
+        />
+        Tied input and output embeddings
+      </label>
+    </div>
+  </details>
   @if (fs.state().arch.moe; as m) {
     <p class="note">
       Mixture of experts: {{ m.experts }} experts, {{ m.active }} active{{
@@ -87,7 +100,7 @@
   <button type="button" class="btn-s" (click)="usePlan()">Use this model in the plan</button>
 
   <h3>Training FLOPs for D = {{ count(fs.plan().D) }} tokens</h3>
-  <fieldset>
+  <fieldset class="segmented">
     <legend>Attention counting</legend>
     <label class="choice"
       ><input
@@ -106,7 +119,7 @@
       />Causal half (Kaplan)</label
     >
   </fieldset>
-  <div class="table-wrap">
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training FLOPs by component">
     <table class="data">
       <caption class="sr-only">
         Training FLOPs by component
@@ -128,7 +141,7 @@
             <td class="bar-cell"><span class="bar" [style.width.%]="t.share * 100"></span></td>
           </tr>
         }
-        <tr>
+        <tr class="total">
           <th scope="row">Model FLOPs (forward + backward)</th>
           <td>{{ sci(fs.training().model) }}</td>
           <td colspan="2">{{ sci(fs.training().ratio, 3) }}× 6ND</td>
@@ -153,7 +166,7 @@
   </p>
 
   <h3>Inference</h3>
-  <div class="grid">
+  <div class="fields">
     <app-quantity-input
       label="Prompt tokens"
       [value]="fs.state().prompt"
@@ -192,9 +205,10 @@
     </label>
   </div>
 
-  <div class="table-wrap">
+  <h3>Training and inference side by side, per sequence</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training and inference compared">
     <table class="data">
-      <caption>
+      <caption class="sr-only">
         Training and inference side by side, per sequence
       </caption>
       <thead>
@@ -244,7 +258,7 @@
     <div class="stat">
       <dt>Inference total</dt>
       <dd>{{ bytes(fs.inferMemory().total) }}</dd>
-      <small
+      <small [class.bad]="!fs.memoryFits()"
         >{{ fs.memoryFits() ? 'Fits' : 'Does not fit' }} in one {{ fs.accelerator().name }} ({{
           bytes(fs.accelerator().memoryBytes)
         }})</small
@@ -274,11 +288,12 @@
     xFormat="plain"
     yFormat="count"
     [series]="throughput()"
+    [lines]="batchLine()"
     fileName="decode-roofline"
   />
 
   <h3>Training memory per model replica</h3>
-  <div class="grid">
+  <div class="fields">
     <label class="field">
       Activation recomputation
       <select
@@ -299,7 +314,7 @@
       (valueChange)="fs.patch({ microBatch: $event })"
     />
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training memory by component">
     <table class="data">
       <caption class="sr-only">
         Training memory by component
@@ -323,7 +338,7 @@
           </th>
           <td>{{ bytes(fs.trainMemory().activations) }}</td>
         </tr>
-        <tr>
+        <tr class="total">
           <th scope="row">Total before sharding</th>
           <td>{{ bytes(fs.trainMemory().total) }}</td>
         </tr>

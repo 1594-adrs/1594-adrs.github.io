@@ -3,17 +3,23 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
+  DestroyRef,
+  ElementRef,
   inject,
   PLATFORM_ID,
   signal,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { IconComponent } from '../../../../shared/icons/icon.component';
 import { ArchitectureSection } from './sections/architecture-section';
 import { BudgetSection } from './sections/budget-section';
 import { LearningRateSection } from './sections/learning-rate-section';
 import { LossSection } from './sections/loss-section';
 import { MethodSection } from './sections/method-section';
 import { RunSection } from './sections/run-section';
+import { count, duration, money, sci } from './engine/format';
 import { EXAMPLES } from './state/examples';
 import { FlopsState } from './state/flops-state';
 import { buildShareHash, extractShareFragment, parseShareState } from './state/share';
@@ -24,6 +30,7 @@ import { TOUR } from './state/tour';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    IconComponent,
     BudgetSection,
     LossSection,
     ArchitectureSection,
@@ -51,10 +58,42 @@ export class FlopsCalculator {
     { id: 'method', label: 'Method' },
   ];
 
+  readonly active = signal('budget');
+  private readonly toc = viewChild<ElementRef<HTMLElement>>('toc');
+
+  readonly plan = computed(() => {
+    const { N, D, C } = this.fs.plan();
+    const run = this.fs.run();
+    const loss = this.fs.planLoss();
+    return [
+      { label: 'Params', value: count(N), extra: false },
+      { label: 'Tokens', value: count(D), extra: false },
+      { label: 'FLOP', value: sci(C), extra: false },
+      { label: 'Loss', value: loss > 0 ? sci(loss, 3) : '—', extra: true },
+      { label: 'Time', value: duration(run.seconds), extra: true },
+      { label: 'Cost', value: money(run.cost), extra: false },
+    ];
+  });
+
   /** Read before the router can rewrite the URL. */
   private readonly sharedFragment = this.isBrowser ? extractShareFragment(location.hash) : null;
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const spy = new IntersectionObserver(
+        (entries) => {
+          const hit = entries.find((e) => e.isIntersecting);
+          if (hit) this.setActive(hit.target.id);
+        },
+        { rootMargin: '-25% 0px -74% 0px' },
+      );
+      for (const s of this.sections) {
+        const el = document.getElementById(s.id);
+        if (el) spy.observe(el);
+      }
+      destroyRef.onDestroy(() => spy.disconnect());
+    });
     afterNextRender(() => {
       if (!this.sharedFragment) return;
       const restored = parseShareState(this.sharedFragment);
@@ -66,6 +105,14 @@ export class FlopsCalculator {
       }
       history.replaceState(history.state, '', location.pathname + location.search);
     });
+  }
+
+  /** Marks the section in view and keeps its link visible in the scrolling bar on phones. */
+  private setActive(id: string): void {
+    this.active.set(id);
+    const nav = this.toc()?.nativeElement;
+    const link = nav?.querySelector<HTMLElement>(`[href="#${id}"]`);
+    if (nav && link) nav.scrollTo({ left: link.offsetLeft - nav.offsetLeft - 16 });
   }
 
   loadExample(id: string): void {
@@ -85,8 +132,8 @@ export class FlopsCalculator {
   goTo(id: string): void {
     if (!this.isBrowser) return;
     const el = document.getElementById(id);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    (el?.querySelector('h2') as HTMLElement | null)?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'start' });
+    (el?.querySelector<HTMLElement>('h2') ?? el)?.focus({ preventScroll: true });
   }
 
   startTour(): void {
