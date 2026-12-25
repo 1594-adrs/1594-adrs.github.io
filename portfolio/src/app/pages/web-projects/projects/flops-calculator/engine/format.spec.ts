@@ -21,6 +21,10 @@ describe('format', () => {
     expect(parseQuantity('405B')).toBe(4.05e11);
     expect(parseQuantity('15.6T')).toBeCloseTo(1.56e13);
     expect(parseQuantity('1,000,000')).toBe(1e6);
+    expect(parseQuantity('1,000.5K')).toBe(1000500);
+    for (const decimal of ['15,6T', '3,8e25', '1,00', '1.000,5', '1,000,00']) {
+      expect(parseQuantity(decimal), decimal).toBeNull();
+    }
     expect(parseQuantity('-3')).toBeNull();
     expect(parseQuantity('abc')).toBeNull();
   });

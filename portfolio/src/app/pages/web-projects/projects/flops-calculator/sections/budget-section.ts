@@ -16,7 +16,7 @@ import { PlanMode } from '../state/flops-state.model';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QuantityInput, LogChart],
   templateUrl: './budget-section.html',
-  styleUrls: ['../flops-shared.css', './budget-section.css'],
+  styleUrl: './budget-section.css',
 })
 export class BudgetSection {
   readonly fs = inject(FlopsState);

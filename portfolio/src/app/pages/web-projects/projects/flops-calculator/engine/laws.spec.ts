@@ -58,6 +58,15 @@ describe('laws', () => {
     near(optimalForTokens(spec, a.D).C, 1e24, 1e-6);
   });
 
+  it('every law inverts to the requested N and D, also at extreme sizes', () => {
+    for (const { spec } of LAWS) {
+      for (const size of [1e3, 1e9, 1e16]) {
+        near(optimalForParams(spec, size).N, size, 1e-9);
+        near(optimalForTokens(spec, size).D, size, 1e-9);
+      }
+    }
+  });
+
   it('Kaplan joint law tends to L(N) when data is unlimited', () => {
     const spec = getLaw('kaplan2020').spec;
     near(loss(spec, 1e9, 1e30), Math.pow(6.4e13 / 1e9, 0.076), 1e-6);

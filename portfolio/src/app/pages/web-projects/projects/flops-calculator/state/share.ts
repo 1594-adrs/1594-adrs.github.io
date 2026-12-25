@@ -3,6 +3,7 @@ import { ACCELERATORS } from '../engine/hardware';
 import { LAWS, LawId } from '../engine/laws';
 import { defaultState } from './defaults';
 import { CalculatorState } from './flops-state.model';
+import { ARCH_LIMITS, ArchField, LimitedKey, LIMITS, Range } from './limits';
 
 export const SHARE_VERSION = 1;
 
@@ -30,7 +31,7 @@ export function extractShareFragment(hash: string): string | null {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 
-function num(v: unknown, fallback: number, min: number, max: number): number {
+function num(v: unknown, fallback: number, [min, max]: Range): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : fallback;
 }
 
@@ -40,39 +41,38 @@ function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T):
 
 function parseArch(v: unknown, fallback: Architecture): Architecture {
   if (!isRecord(v)) return fallback;
-  const int = (k: keyof Architecture, max: number) =>
-    Math.round(num(v[k], fallback[k] as number, 1, max));
+  const int = (k: ArchField) => Math.round(num(v[k], fallback[k], ARCH_LIMITS[k]));
   const arch: Architecture = {
-    layers: int('layers', 1000),
-    dModel: int('dModel', 1e6),
-    heads: int('heads', 1e4),
-    kvHeads: int('kvHeads', 1e4),
-    headDim: int('headDim', 1e4),
-    ffn: int('ffn', 1e7),
+    layers: int('layers'),
+    dModel: int('dModel'),
+    heads: int('heads'),
+    kvHeads: int('kvHeads'),
+    headDim: int('headDim'),
+    ffn: int('ffn'),
     ffnType: pick(v['ffnType'], ['gelu', 'swiglu'] as const, fallback.ffnType),
-    vocab: int('vocab', 1e7),
+    vocab: int('vocab'),
     tiedEmbeddings:
       typeof v['tiedEmbeddings'] === 'boolean' ? v['tiedEmbeddings'] : fallback.tiedEmbeddings,
-    context: int('context', 1e8),
+    context: int('context'),
   };
   const moe = v['moe'];
   if (isRecord(moe)) {
-    const experts = Math.round(num(moe['experts'], 0, 1, 1e5));
-    const active = Math.round(num(moe['active'], 0, 1, experts));
-    const expertFfn = Math.round(num(moe['expertFfn'], 0, 1, 1e7));
+    const experts = Math.round(num(moe['experts'], 0, [1, 1e5]));
+    const active = Math.round(num(moe['active'], 0, [1, experts]));
+    const expertFfn = Math.round(num(moe['expertFfn'], 0, [1, 1e7]));
     if (experts && active && expertFfn) {
       arch.moe = {
         experts,
         active,
         expertFfn,
-        shared: Math.round(num(moe['shared'], 0, 0, 1e3)),
-        denseLayers: Math.round(num(moe['denseLayers'], 0, 0, arch.layers)),
+        shared: Math.round(num(moe['shared'], 0, [0, 1e3])),
+        denseLayers: Math.round(num(moe['denseLayers'], 0, [0, arch.layers])),
       };
     }
   }
   const mla = v['mla'];
   if (isRecord(mla)) {
-    const f = (k: string) => Math.round(num(mla[k], 0, 0, 1e6));
+    const f = (k: string) => Math.round(num(mla[k], 0, [0, 1e6]));
     if (f('kvRank') > 0) {
       arch.mla = {
         qRank: f('qRank'),
@@ -83,8 +83,8 @@ function parseArch(v: unknown, fallback: Architecture): Architecture {
       };
     }
   }
-  const extra = num(v['extraParams'], 0, 0, 1e13);
-  const extraPerLayer = num(v['extraParamsPerLayer'], 0, 0, 1e12);
+  const extra = num(v['extraParams'], 0, [0, 1e13]);
+  const extraPerLayer = num(v['extraParamsPerLayer'], 0, [0, 1e12]);
   if (extra) arch.extraParams = extra;
   if (extraPerLayer) arch.extraParamsPerLayer = extraPerLayer;
   arch.kvHeads = Math.min(arch.kvHeads, arch.heads);
@@ -112,23 +112,25 @@ export function parseShareState(encoded: string): CalculatorState | null {
       overrides[id as LawId] = clean;
     }
   }
+  const ranged = (k: LimitedKey, fallback = d[k]) => num(raw[k], fallback, LIMITS[k]);
+  const whole = (k: LimitedKey) => Math.round(ranged(k));
   return {
     mode: pick(raw['mode'], ['compute', 'params', 'tokens', 'manual'] as const, d.mode),
-    compute: num(raw['compute'], d.compute, 1, 1e40),
-    params: num(raw['params'], d.params, 1, 1e20),
-    tokens: num(raw['tokens'], d.tokens, 1, 1e22),
+    compute: ranged('compute'),
+    params: ranged('params'),
+    tokens: ranged('tokens'),
     lawId: pick(raw['lawId'], lawIds, d.lawId),
     overrides,
-    inferenceTokens: num(raw['inferenceTokens'], 0, 0, 1e22),
-    uniqueTokens: num(raw['uniqueTokens'], 0, 0, 1e22),
+    inferenceTokens: ranged('inferenceTokens', 0),
+    uniqueTokens: ranged('uniqueTokens', 0),
     presetId: typeof raw['presetId'] === 'string' ? raw['presetId'].slice(0, 40) : d.presetId,
     arch: parseArch(raw['arch'], d.arch),
     attention: pick(raw['attention'], ['full', 'causal'] as const, d.attention),
     recompute: pick(raw['recompute'], ['none', 'selective', 'full'] as const, d.recompute),
-    microBatch: Math.round(num(raw['microBatch'], d.microBatch, 1, 1e4)),
-    prompt: Math.round(num(raw['prompt'], d.prompt, 0, 1e8)),
-    generated: Math.round(num(raw['generated'], d.generated, 0, 1e8)),
-    batch: Math.round(num(raw['batch'], d.batch, 1, 1e5)),
+    microBatch: whole('microBatch'),
+    prompt: whole('prompt'),
+    generated: whole('generated'),
+    batch: whole('batch'),
     inferencePrecision: pick(
       raw['inferencePrecision'],
       ['fp32', 'bf16', 'fp8', 'int4'] as const,
@@ -139,23 +141,23 @@ export function parseShareState(encoded: string): CalculatorState | null {
       ACCELERATORS.map((a) => a.id),
       d.acceleratorId,
     ),
-    devices: Math.round(num(raw['devices'], d.devices, 1, 1e7)),
-    mfu: num(raw['mfu'], d.mfu, 0.001, 1),
+    devices: whole('devices'),
+    mfu: ranged('mfu'),
     trainPrecision: pick(raw['trainPrecision'], ['bf16', 'fp8'] as const, d.trainPrecision),
-    price: num(raw['price'], d.price, 0, 1e4),
-    pue: num(raw['pue'], d.pue, 1, 5),
-    nodeFactor: num(raw['nodeFactor'], d.nodeFactor, 1, 5),
-    carbon: num(raw['carbon'], d.carbon, 0, 2000),
+    price: ranged('price'),
+    pue: ranged('pue'),
+    nodeFactor: ranged('nodeFactor'),
+    carbon: ranged('carbon'),
     runSource: pick(raw['runSource'], ['plan', 'architecture'] as const, d.runSource),
     schedule: pick(
       raw['schedule'],
       ['cosine', 'wsd', 'constant', 'inverse-sqrt'] as const,
       d.schedule,
     ),
-    peakLr: num(raw['peakLr'], d.peakLr, 1e-9, 10),
-    warmupSteps: Math.round(num(raw['warmupSteps'], d.warmupSteps, 0, 1e9)),
-    floor: num(raw['floor'], d.floor, 0, 1),
-    decayFraction: num(raw['decayFraction'], d.decayFraction, 0.01, 1),
-    batchTokens: num(raw['batchTokens'], d.batchTokens, 1, 1e12),
+    peakLr: ranged('peakLr'),
+    warmupSteps: whole('warmupSteps'),
+    floor: ranged('floor'),
+    decayFraction: ranged('decayFraction'),
+    batchTokens: ranged('batchTokens'),
   };
 }
