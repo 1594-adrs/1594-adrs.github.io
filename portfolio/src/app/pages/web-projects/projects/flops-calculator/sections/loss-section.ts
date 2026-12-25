@@ -99,7 +99,6 @@ export class LossSection {
 
   readonly bands = computed<ChartBand[]>(() => {
     if (!this.fs.hasBand()) return [];
-    const plan = this.fs.plan();
     return [
       {
         id: 'band',
@@ -110,8 +109,8 @@ export class LossSection {
             this.axis() === 'compute'
               ? allocationBand(x).loss
               : this.axis() === 'params'
-                ? lossBand(x, plan.D)
-                : lossBand(plan.N, x);
+                ? lossBand(x, this.fs.plan().D)
+                : lossBand(this.fs.plan().N, x);
           return { x, low: b.low, high: b.high };
         }),
       },

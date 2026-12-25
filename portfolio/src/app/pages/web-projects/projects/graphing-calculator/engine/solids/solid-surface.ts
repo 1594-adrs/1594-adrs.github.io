@@ -18,8 +18,8 @@ import type { SolidPiece, SolidSpec } from './solid.types';
  *   exact for a straight segment, so no derivative is ever taken (immune to
  *   a vertical tangent, e.g. sqrt(1-x²) at x=±1, which would blow up any
  *   derivative-based ds = √(1+c'²) dt estimate right at the domain edge).
- *   Segments are refined adaptively (bisect wherever the one-segment vs.
- *   two-half-segment frustum estimate still disagrees beyond a relative
+ *   Segments are refined adaptively (bisect wherever the extrapolated
+ *   estimate and that of its two halves still disagree beyond a relative
  *   tolerance of the arc's overall scale), so smooth arcs stay cheap while a
  *   singular endpoint gets bisected down until its local contribution
  *   converges. Radius: disk-washer r = |c(t) − k| (so a baseline, which is
@@ -123,28 +123,47 @@ function computeArcSum(
   for (let i = 0; i < SEED_SEGMENTS; i++) rough += frustum(seeds[i]!, seeds[i + 1]!);
   const scale = Math.max(1e-12, Math.abs(rough));
 
-  let evals = SEED_SEGMENTS + 1;
+  // Halving a segment divides the frustum error by 4, so one Richardson step cancels its h² term.
+  const extrapolate = (s0: ArcSample, sm: ArcSample, s1: ArcSample): number => {
+    const refined = frustum(s0, sm) + frustum(sm, s1);
+    return refined + (refined - frustum(s0, s1)) / 3;
+  };
+  const middle = (s0: ArcSample, s1: ArcSample): ArcSample | null => sample(0.5 * (s0.t + s1.t));
+
+  let evals = 2 * SEED_SEGMENTS + 1;
   let total = 0;
   let unresolved = 0;
   // Breadth-first, so a budget cut leaves every part equally refined.
-  let level: { s0: ArcSample; s1: ArcSample; err: number }[] = [];
-  for (let i = 0; i < SEED_SEGMENTS; i++) level.push({ s0: seeds[i]!, s1: seeds[i + 1]!, err: 0 });
+  let level: { s0: ArcSample; sm: ArcSample; s1: ArcSample; value: number; err: number }[] = [];
+  for (let i = 0; i < SEED_SEGMENTS; i++) {
+    const s0 = seeds[i]!;
+    const s1 = seeds[i + 1]!;
+    const sm = middle(s0, s1);
+    if (!sm) return NaN;
+    level.push({ s0, sm, s1, value: extrapolate(s0, sm, s1), err: 0 });
+  }
   for (let depth = 0; level.length > 0; depth++) {
     const next: typeof level = [];
-    for (const { s0, s1, err } of level) {
-      const value = frustum(s0, s1);
+    for (const { s0, sm, s1, value, err } of level) {
       if (depth >= MAX_DEPTH || evals >= MAX_EVALS) {
         total += value;
         unresolved += err;
         continue;
       }
-      const sm = sample(0.5 * (s0.t + s1.t));
-      evals++;
-      if (!sm) return NaN;
-      const refined = frustum(s0, sm) + frustum(sm, s1);
-      const diff = Math.abs(refined - value);
-      if (diff <= REL_TOL * scale) total += refined;
-      else next.push({ s0, s1: sm, err: diff / 2 }, { s0: sm, s1, err: diff / 2 });
+      const ml = middle(s0, sm);
+      const mr = middle(sm, s1);
+      evals += 2;
+      if (!ml || !mr) return NaN;
+      const left = extrapolate(s0, ml, sm);
+      const right = extrapolate(sm, mr, s1);
+      const diff = Math.abs(left + right - value);
+      if (diff <= REL_TOL * scale) total += left + right;
+      else {
+        next.push(
+          { s0, sm: ml, s1: sm, value: left, err: diff / 2 },
+          { s0: sm, sm: mr, s1, value: right, err: diff / 2 },
+        );
+      }
     }
     level = next;
   }

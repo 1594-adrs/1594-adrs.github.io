@@ -176,6 +176,7 @@ function approximateRational(
  * denominator has no real root, so it's NaN (matching Math.pow's default).
  */
 function signedRealPow(base: number, exponent: number): number {
+  if (exponent === 2) return base * base;
   if (Number.isInteger(exponent)) return Math.pow(base, exponent);
   // cbrt is exact where Math.pow(64, 1/3) is 3.99…96; zero stays on pow so 0^(-1/3) is +Infinity.
   const thirds = exponent * 3;

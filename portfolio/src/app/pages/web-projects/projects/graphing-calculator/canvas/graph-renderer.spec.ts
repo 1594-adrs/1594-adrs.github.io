@@ -3,6 +3,7 @@ import { Viewport } from './viewport';
 import {
   drawIntegralArea,
   drawAreaBetween,
+  drawParametric,
   drawInequality,
   drawImplicitInequality,
   drawFunction,
@@ -407,6 +408,50 @@ describe('drawIntegralArea / drawAreaBetween hardening', () => {
       600,
     );
     expect(count(ctx, 'lineTo')).toBeLessThan(40000);
+  });
+
+  it('shades between fast curves by pixel, with a bounded number of evaluations', () => {
+    const ctx = createMockContext();
+    let evals = 0;
+    drawAreaBetween(
+      ctx,
+      new Viewport(-10, 10, -7, 7),
+      (x) => {
+        evals++;
+        return Math.sin(40 * x);
+      },
+      () => 0,
+      -10,
+      10,
+      '#ff0000',
+      800,
+      600,
+    );
+    expect(evals).toBeLessThan(2000);
+    expect(count(ctx, 'lineTo')).toBeGreaterThan(3000);
+    expect(count(ctx, 'fill')).toBe(1);
+  });
+
+  it('takes the parametric step in radians when t is in degrees', () => {
+    const ctx = createMockContext();
+    const rad = Math.PI / 180;
+    let evals = 0;
+    drawParametric(
+      ctx,
+      new Viewport(),
+      (t) => {
+        evals++;
+        return Math.cos(t * rad);
+      },
+      (t) => Math.sin(t * rad),
+      0,
+      360,
+      '#ff0000',
+      800,
+      600,
+      rad,
+    );
+    expect(evals).toBeLessThan(3000);
   });
 
   it('does not shade stretches where the integrand is undefined', () => {

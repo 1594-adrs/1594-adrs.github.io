@@ -132,8 +132,15 @@ export class FlopsCalculator {
   goTo(id: string): void {
     if (!this.isBrowser) return;
     const el = document.getElementById(id);
-    el?.scrollIntoView({ block: 'start' });
+    const content = el?.closest('.content');
+    // The estimated heights of sections not rendered yet would make the jump miss its target.
+    content?.classList.add('jumping');
+    addEventListener('scrollend', () => content?.classList.remove('jumping'), { once: true });
     (el?.querySelector<HTMLElement>('h2') ?? el)?.focus({ preventScroll: true });
+    // Two frames: the charts just rendered measure their width and change height in the first one.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => el?.scrollIntoView({ block: 'start' })),
+    );
   }
 
   startTour(): void {
