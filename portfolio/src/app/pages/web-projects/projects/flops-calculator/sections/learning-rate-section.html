@@ -1,0 +1,145 @@
+<section class="section" id="learning-rate" aria-labelledby="lr-h">
+  <h2 class="section-heading" id="lr-h" tabindex="-1">Learning-rate schedule</h2>
+  <p class="lead">
+    Linear warm-up, then decay over {{ count(fs.schedule().totalSteps) }} steps (your plan’s D
+    divided by the batch in tokens). There is no accepted scaling law for the learning rate: the
+    published formulas below are fits to one team’s setup and are labelled as such.
+  </p>
+  <div class="grid">
+    <label class="field">
+      Shape
+      <select
+        [value]="fs.state().schedule"
+        (change)="fs.patch({ schedule: $any($event.target).value })"
+      >
+        <option value="cosine">Cosine</option>
+        <option value="wsd">Warm-up, stable, decay (WSD)</option>
+        <option value="inverse-sqrt">Inverse square root</option>
+        <option value="constant">Constant</option>
+      </select>
+    </label>
+    <app-quantity-input
+      label="Peak learning rate"
+      [value]="fs.state().peakLr"
+      [min]="1e-7"
+      [max]="1"
+      (valueChange)="fs.patch({ peakLr: $event })"
+    />
+    <app-quantity-input
+      label="Warm-up steps"
+      [value]="fs.state().warmupSteps"
+      [integer]="true"
+      [min]="1"
+      [max]="1e8"
+      (valueChange)="fs.patch({ warmupSteps: $event })"
+    />
+    <app-quantity-input
+      label="Batch (tokens per step)"
+      [value]="fs.state().batchTokens"
+      [min]="1e3"
+      [max]="1e9"
+      (valueChange)="fs.patch({ batchTokens: $event })"
+    />
+    <label class="field">
+      Final rate (% of peak)
+      <input
+        class="num"
+        type="number"
+        min="0"
+        max="100"
+        step="1"
+        [value]="fs.state().floor * 100"
+        (change)="fs.patch({ floor: $any($event.target).value / 100 })"
+      />
+    </label>
+    @if (fs.state().schedule === 'wsd') {
+      <label class="field">
+        Decay phase (% of steps)
+        <input
+          class="num"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          [value]="fs.state().decayFraction * 100"
+          (change)="fs.patch({ decayFraction: $any($event.target).value / 100 })"
+        />
+      </label>
+    }
+  </div>
+
+  <app-log-chart
+    caption="Learning rate at each optimizer step"
+    xLabel="Step"
+    yLabel="Learning rate"
+    [xLog]="false"
+    xFormat="count"
+    [series]="curve()"
+    [xDomain]="[0, fs.schedule().totalSteps]"
+    [yDomain]="[0, fs.state().peakLr * 1.08]"
+    empty="Set a positive number of steps to draw the schedule."
+    fileName="learning-rate-schedule"
+  />
+
+  <h3>What the literature says for your plan</h3>
+  <div class="table-wrap">
+    <table class="data">
+      <caption class="sr-only">
+        Learning-rate fits and rules for the current plan
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Rule</th>
+          <th scope="col">Value</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Basis</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (f of fits(); track f.label) {
+          <tr>
+            <th scope="row">{{ f.label }}</th>
+            <td>{{ f.value }}{{ f.out ? ' (extrapolated)' : '' }}</td>
+            <td>
+              <span class="badge" [class]="f.kind">{{ f.kind }}</span>
+            </td>
+            <td class="wrap">{{ f.detail }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Published schedules</h3>
+  <div class="table-wrap">
+    <table class="data">
+      <caption class="sr-only">
+        Peak learning rates reported for known models
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Model</th>
+          <th scope="col">Parameters</th>
+          <th scope="col">Peak</th>
+          <th scope="col">Shape</th>
+          <th scope="col">Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of published; track p.model) {
+          <tr>
+            <th scope="row">{{ p.model }}</th>
+            <td>{{ count(p.params) }}</td>
+            <td>{{ sci(p.peak, 2) }}</td>
+            <td class="wrap">{{ p.shape }}</td>
+            <td>{{ p.source }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    Larger models use smaller peaks, but the published values do not lie on one curve: batch,
+    optimizer and data differ between teams.
+  </p>
+</section>

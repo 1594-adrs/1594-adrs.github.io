@@ -1,0 +1,26 @@
+.inputs {
+  margin-bottom: 0.5rem;
+}
+tr.selected th,
+tr.selected td {
+  background: var(--color-surface-hover);
+}
+.law-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  cursor: pointer;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+.result {
+  font-size: var(--font-size-sm);
+  margin-top: 0.5rem;
+}
+app-log-chart {
+  margin-top: 1.5rem;
+}

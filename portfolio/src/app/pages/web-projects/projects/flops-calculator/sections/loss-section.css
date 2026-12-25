@@ -1,0 +1,10 @@
+.controls {
+  margin-bottom: 1rem;
+  align-items: end;
+}
+.coefs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}

@@ -64,6 +64,12 @@ export const PAGE_META: Record<PageKey, PageMeta> = {
       'Free online graphing calculator: plot functions, implicit curves and conics, compute definite integrals and areas between curves, and view solids of revolution in 3D. Built with Angular and Three.js.',
     path: '/web-projects/calculator/',
   },
+  flopsCalculator: {
+    title: 'FLOPs and Scaling-Law Calculator — Andrés Rincón',
+    description:
+      'Estimate the training compute, Chinchilla-optimal model size and data, loss, training time, cost, energy and memory of a language model, with uncertainty bands and published sources.',
+    path: '/web-projects/flops-calculator/',
+  },
   notFound: {
     title: 'Page Not Found — Andrés Rincón',
     description: 'This page does not exist. Go back to the portfolio of Andrés Rincón.',
@@ -224,5 +230,14 @@ export const WEB_PROJECTS: WebProject[] = [
     route: '/web-projects/calculator',
     technologies: ['Angular', 'Canvas API', 'Custom Parser'],
     iconName: 'calculator',
+  },
+  {
+    id: 'flops-calculator',
+    title: 'FLOPs & Scaling Laws',
+    description:
+      'Estimate compute, optimal model size, loss, training time and cost of a language model from published scaling laws.',
+    route: '/web-projects/flops-calculator',
+    technologies: ['Angular', 'SVG', 'Scaling laws'],
+    iconName: 'terminal',
   },
 ];
