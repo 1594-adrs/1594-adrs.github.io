@@ -1047,8 +1047,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.solidToolState.sweepT();
       this.solidToolState.axisOrientation();
       // Leaving the 3D overlay must repaint the (possibly resized) 2D canvas.
-      this.show3DSolid();
-      if (!this.isBrowser) return;
+      if (this.show3DSolid() || !this.isBrowser) return;
       this.requestRender();
     });
 
@@ -1901,6 +1900,11 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       if (!this.isDragging()) this.gestureActive = false;
       this.requestRender();
     }, GESTURE_IDLE_MS);
+  }
+
+  onSliderDrag(index: number, value: number): void {
+    this.beginTransientGesture();
+    this.paramSliders.setSliderValue(index, value);
   }
 
   onCanvasWheel(event: WheelEvent): void {
@@ -3112,7 +3116,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const evalY = (tVal: number) => compiledY(tVal, 0);
         const tMin = this.evalRange(fn.tMin, 0);
         const tMax = this.evalRange(fn.tMax, this.fullTurn());
-        drawParametric(ctx, this.viewport, evalX, evalY, tMin, tMax, ink(fn.color), w, h);
+        drawParametric(ctx, this.viewport, evalX, evalY, tMin, tMax, ink(fn.color), w, h, k);
       } else if (fn.mode === 'polar') {
         if (!fn.ast) continue;
         const compiled = compileExpression(fn.ast, au);
