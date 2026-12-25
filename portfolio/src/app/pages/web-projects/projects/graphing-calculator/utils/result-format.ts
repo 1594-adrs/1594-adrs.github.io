@@ -83,6 +83,24 @@ export function describePolarArea(
   return [{ ...row, label: `½∫ [${formatValue(a)}, ${formatValue(b)}] r² dθ, ${expr}` }];
 }
 
+export const POLAR_TWICE_NOTE =
+  'This curve repeats every half turn, so this range draws it twice and counts its area twice. Use half the range for the enclosed area.';
+
+/** Whether [a, b] (radians) is a full turn of a curve with r(θ + π) = −r(θ), i.e. drawn twice. */
+export function polarTracedTwice(r: (theta: number) => number, a: number, b: number): boolean {
+  if (!(Math.abs(b - a) >= 2 * Math.PI - 1e-9)) return false;
+  const lo = Math.min(a, b);
+  let checked = 0;
+  for (let i = 0; i < 64; i++) {
+    const t = lo + (Math.PI * (i + 0.5)) / 64;
+    const [u, v] = [r(t), r(t + Math.PI)];
+    if (!Number.isFinite(u) || !Number.isFinite(v) || Math.abs(u) < 1e-12) continue;
+    if (Math.abs(u + v) > 1e-9 * Math.max(1, Math.abs(u))) return false;
+    checked++;
+  }
+  return checked >= 8;
+}
+
 /** Label for an area result: limits plus the curve names (`A [0, 1]: f1, f2`). */
 export function areaLabel(a: number, b: number, names: readonly string[]): string {
   return `A [${formatValue(a)}, ${formatValue(b)}]: ${names.join(', ')}`;

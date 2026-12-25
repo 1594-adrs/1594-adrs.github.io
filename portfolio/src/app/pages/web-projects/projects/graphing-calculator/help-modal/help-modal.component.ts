@@ -31,143 +31,127 @@ import {
         #modalContent
       >
         <button class="modal-close" (click)="close.emit()" aria-label="Close help">&times;</button>
-        <h2 class="modal-title" id="modal-title">&gt; help</h2>
+        <h2 class="modal-title" id="modal-title">Help</h2>
 
-        <div class="help-section">
-          <h3>KEYBOARD SHORTCUTS (canvas)</h3>
-          <div class="help-grid">
-            <span class="key-hint">+/-</span><span>Zoom in/out</span>
-            <span class="key-hint">←→↑↓</span><span>Pan view</span> <span class="key-hint">R</span
-            ><span>Reset view</span> <span class="key-hint">P</span
-            ><span>Cycle points of interest</span> <span class="key-hint">T</span
-            ><span>Tangent line at the trace point</span> <span class="key-hint">N</span
-            ><span>Normal line at the trace point</span>
-          </div>
-          <p class="help-note">
-            Hover a curve to trace it. The tangent and normal buttons next to the canvas do the same
-            as T and N, and are disabled when no visible curve supports them (implicit curves do
-            not).
+        <section class="help-section">
+          <h3>Getting started</h3>
+          <p>
+            Type one expression per row. The calculator detects the curve type and shows it on the
+            letter button of the row: y = x^2 (y), x = y^2 (x), x^2 + y^2 = 4 (=), (cos(t), sin(t))
+            (t) and r = 1 + cos(θ) (r). Tap that button to force another type.
           </p>
-        </div>
+          <p>
+            Your work is saved in this browser as you go. Opening a shared link replaces it, and
+            Undo brings your previous graph back.
+          </p>
+        </section>
 
-        <div class="help-section">
-          <h3>TOUCH (canvas)</h3>
-          <div class="help-grid">
-            <span class="key-hint">Hold</span><span>Trace the nearest curve</span>
-            <span class="key-hint">Drag</span><span>Pan the graph</span>
-            <span class="key-hint">Pinch</span><span>Zoom in/out</span>
-          </div>
-          <p class="help-note">
-            The traced point (and its tangent) stays after you lift the finger. Tap elsewhere to
-            move it, or switch the tangent off to clear it.
-          </p>
-        </div>
+        <section class="help-section">
+          <h3>Toolbar</h3>
+          <dl class="help-grid">
+            <dt>Undo, Redo</dt>
+            <dd>Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y. Removing a row can be undone too.</dd>
+            <dt>rad, deg</dt>
+            <dd>Angle unit for sin, cos, tan and their inverses. f′ needs rad.</dd>
+            <dt>Keyboard</dt>
+            <dd>Opens the math keyboard (powers, roots, π, θ, piecewise cases).</dd>
+            <dt>Copy link</dt>
+            <dd>Copies a link with the rows, the view and the open tool.</dd>
+            <dt>Sun, moon</dt>
+            <dd>
+              Light or dark theme, next to Help. It follows your system until you pick one, and
+              remembers your choice. Downloaded PNGs use the current theme.
+            </dd>
+          </dl>
+        </section>
 
-        <div class="help-section">
-          <h3>DERIVATIVE f′</h3>
-          <p class="help-note">
-            The f′ button on a y = f(x) row plots its symbolic derivative as a dashed curve and
-            shows the formula under the row. Trig functions need RAD mode; other row types show the
-            reason when you tap the button.
-          </p>
-        </div>
-
-        <div class="help-section">
-          <h3>CALCULUS TAB</h3>
-          <div class="help-grid">
-            <span class="key-hint">Limit</span><span>Numeric limit of a y = f(x) row</span>
-            <span class="key-hint">side</span
-            ><span>Both sides, from the left or from the right</span>
-            <span class="key-hint">inf, -inf</span><span>Limits at ±infinity (also ∞)</span>
-            <span class="key-hint">Newton</span
-            ><span>Iterates from x₀; "steps" empty runs until convergence</span>
-          </div>
-          <p class="help-note">
-            Limits accept pi/2, -3, e^2. "Does not exist" says whether f is undefined there or which
-            one-sided limit fails. Newton steps: whole number from 1 to 50.
-          </p>
-        </div>
-
-        <div class="help-section">
-          <h3>FUNCTION INPUT</h3>
-          <div class="help-grid">
-            <span class="key-hint">x</span><span>Variable</span> <span class="key-hint">pi, π</span
-            ><span>Pi constant (3.14159...)</span> <span class="key-hint">e</span
-            ><span>Euler's number (2.71828...)</span> <span class="key-hint">sin/cos/tan</span
-            ><span>Trigonometric functions</span> <span class="key-hint">asin/acos/atan</span
-            ><span>Inverse trig</span> <span class="key-hint">sec/csc/cot</span
-            ><span>Reciprocal trig</span> <span class="key-hint">sinh/cosh/tanh</span
-            ><span>Hyperbolic</span> <span class="key-hint">asinh/acosh/atanh</span
-            ><span>Inverse hyperbolic</span> <span class="key-hint">sech/csch/coth</span
-            ><span>Reciprocal hyperbolic</span> <span class="key-hint">cbrt</span
-            ><span>Cube root</span> <span class="key-hint">log</span><span>Logarithm base 10</span>
-            <span class="key-hint">ln</span><span>Natural logarithm</span>
-            <span class="key-hint">sqrt</span><span>Square root</span>
-            <span class="key-hint">abs</span><span>Absolute value</span>
-            <span class="key-hint">floor/ceil/round</span><span>Rounding</span>
-            <span class="key-hint">sign</span><span>Sign function</span>
-            <span class="key-hint">min/max</span><span>Minimum/Maximum (2 args)</span>
-            <span class="key-hint">mod</span><span>Modulo (2 args)</span>
-            <span class="key-hint">^</span><span>Power (e.g. x^2)</span>
-            <span class="key-hint">()</span><span>Grouping</span>
-            <span class="key-hint">if(c, a, b)</span><span>a where c holds, else b</span>
-            <span class="key-hint">if(c, a)</span><span>a where c holds, gap elsewhere</span>
-            <span class="key-hint">cases key</span
-            ><span>Piecewise block in the "x y" keyboard tab</span>
-          </div>
-          <p class="help-note">
-            Conditions use &lt; &lt;= &gt; &gt;= == != and may be chained: if(0 &lt;= x &lt; 1, x^2,
-            1) means 0 &lt;= x and x &lt; 1. A cases block ends with "otherwise" for the else value.
-          </p>
-          <p class="help-note">
+        <section class="help-section">
+          <h3>Rows</h3>
+          <dl class="help-grid">
+            <dt>Dot</dt>
+            <dd>Shows or hides the curve. The square next to it changes its colour.</dd>
+            <dt>Arrows</dt>
+            <dd>Move the row (also Alt+↑ / Alt+↓, or drag the row with a mouse).</dd>
+            <dt>f′</dt>
+            <dd>Plots the derivative of a y = f(x) row as a dashed curve, with its formula.</dd>
+            <dt>Table</dt>
+            <dd>Table of values for the row.</dd>
+            <dt>a = 1</dt>
+            <dd>
+              Makes a slider. Other letters in a row (not x, y, t, r, e, θ) become parameters, with
+              an "add slider" button.
+            </dd>
+          </dl>
+          <p>
             Domain: end a row with one condition in braces and the curve only exists there, for
-            every tool: y = 3+2x-x^2 &#123;-1 &lt;= x &lt;= 3&#125;, x = 1+sqrt(4-y) &#123;0 &lt;= y
-            &lt;= 4&#125;, y = sqrt(x) &#123;x &gt;= 0&#125;. Bounds may use pi, sqrt(2) or a
-            slider. Polar and parametric rows read it as the θ or t range. Integral, area and solid
-            tools start on that interval.
+            every tool: y = 3+2x-x^2 &#123;-1 &lt;= x &lt;= 3&#125;. Polar and parametric rows read
+            it as the θ or t range.
           </p>
-          <p class="help-note">
-            Parameters: type a = 1 to make a slider; letters other than x, y, t, r, e, θ in a
-            function become parameters.
-          </p>
-          <p class="help-note">
-            x = g(y): switch a row's mode to "x" to plot a curve as x in terms of y (e.g. x=y^2);
-            integral/area/solid tools don't support these rows yet.
-          </p>
-        </div>
+        </section>
 
-        <div class="help-section">
-          <h3>CONICS TAB</h3>
-          <p class="help-note">
-            Pick circle, ellipse, parabola or hyperbola, set its parameters and add it to the graph
-            as an implicit row. A typed conic equation such as x^2/4 + y^2 = 1 is detected
-            automatically and unlocks exact area and solid-of-revolution results.
-          </p>
-        </div>
+        <section class="help-section">
+          <h3>Tools</h3>
+          <dl class="help-grid">
+            <dt>Integral</dt>
+            <dd>
+              Definite integral of the curve you pick in the list, between a and b. Includes Riemann
+              sums. Polar rows give ½∫ r² dθ.
+            </dd>
+            <dt>Area</dt>
+            <dd>Area between the ticked curves, with each region and intersection listed.</dd>
+            <dt>Solids</dt>
+            <dd>
+              Volume by disk / washer, shell or cross-sections, with the formula and a 2D or 3D
+              view.
+            </dd>
+            <dt>Conics</dt>
+            <dd>
+              Builds a circle, ellipse, parabola or hyperbola. A typed conic such as x^2/4 + y^2 = 1
+              is recognised and gets its properties listed.
+            </dd>
+            <dt>Calculus</dt>
+            <dd>
+              Limits (also at inf, -inf and one-sided), Newton's method, Taylor polynomials,
+              differential equations y′ = f(x, y) and series.
+            </dd>
+          </dl>
+          <p>Bounds accept expressions: pi, e/2, sqrt(2), 2*pi.</p>
+        </section>
 
-        <div class="help-section">
-          <h3>TOOLS</h3>
-          <div class="help-grid">
-            <span class="key-hint">∫ integral</span><span>Compute definite integral</span>
-            <span class="key-hint">↻ solid_rev_nfn</span
-            ><span>Solid of revolution (1+ functions, manual limits)</span>
-            <span class="key-hint">▲ area_nfn</span
-            ><span>Area between n curves (manual limits)</span>
-          </div>
-          <p class="help-note">Limits accept expressions: pi, e/2, sqrt(2), 2*pi</p>
-          <p class="help-note">solid_rev_nfn: 1 function → disc method; 2+ → washer method</p>
-          <p class="help-note">
-            overlap mode: "only where ALL overlap" excludes crossings of non-selected functions
+        <section class="help-section">
+          <h3>Graph</h3>
+          <dl class="help-grid">
+            <dt>+ / −</dt>
+            <dd>Zoom (or pinch, or the scroll wheel).</dd>
+            <dt>Arrow keys</dt>
+            <dd>Pan (or drag).</dd>
+            <dt>R</dt>
+            <dd>Reset the view.</dd>
+            <dt>P</dt>
+            <dd>Cycle points of interest: roots, extrema, intersections.</dd>
+            <dt>T, N</dt>
+            <dd>Tangent and normal line at the traced point.</dd>
+            <dt>Esc</dt>
+            <dd>Clear pinned labels.</dd>
+          </dl>
+          <p>
+            Hover a curve with a mouse, or hold a finger on it, to trace it. In the 3D view, drag to
+            rotate and scroll or pinch to zoom.
           </p>
-        </div>
+        </section>
 
-        <div class="help-section">
-          <h3>3D VIEW (Solids)</h3>
-          <div class="help-grid">
-            <span class="key-hint">Left drag</span><span>Rotate</span>
-            <span class="key-hint">Scroll</span><span>Zoom</span>
-          </div>
-        </div>
+        <section class="help-section">
+          <h3>Functions and constants</h3>
+          <p class="help-mono">
+            sin cos tan sec csc cot, asin acos atan, sinh cosh tanh and inverses, sqrt cbrt abs, ln
+            log (base 10), floor ceil round sign, min max mod (2 arguments), pi π e
+          </p>
+          <p>
+            if(c, a, b) is a where c holds and b elsewhere; if(c, a) leaves a gap. Conditions use
+            &lt; &lt;= &gt; &gt;= == != and can be chained: if(0 &lt;= x &lt; 1, x^2, 1). The cases
+            key in the "x y" keyboard tab builds a piecewise block.
+          </p>
+        </section>
       </div>
     </div>
   `,
@@ -175,26 +159,32 @@ import {
     `
       .modal-backdrop {
         position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.7);
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 1000;
+        z-index: var(--z-nav);
       }
       .modal-content {
-        background: var(--color-bg-card, #0a0a0f);
-        border: 1px solid var(--color-border, #333355);
-        max-width: 500px;
-        width: 90%;
-        max-height: 80vh;
+        background: var(--color-bg-card);
+        color: var(--color-text);
+        border: 1px solid var(--color-border-control);
+        border-radius: 10px;
+        box-shadow: 0 12px 40px var(--color-shadow);
+        max-width: 560px;
+        width: calc(100% - 24px);
+        max-height: min(85vh, 85dvh);
         overflow-y: auto;
-        padding: 1.5rem;
-        position: relative;
-        font-family: var(--font-family, monospace);
+        padding: 1.25rem 1.5rem 1.5rem;
+        font-family:
+          Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
       }
       .modal-content:focus {
         outline: none;
@@ -203,51 +193,86 @@ import {
         position: sticky;
         float: right;
         top: 0;
-        background: none;
-        border: none;
-        color: var(--color-text-muted, #666680);
-        font-size: 1.2rem;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        background: var(--color-bg-card);
+        border: 1px solid var(--color-border-control);
+        border-radius: 50%;
+        color: var(--color-text-muted);
+        font-size: 18px;
+        line-height: 1;
         cursor: pointer;
       }
       .modal-close:hover {
-        color: var(--color-text, #ffffff);
+        color: var(--color-text);
+        border-color: var(--color-text-muted);
       }
       .modal-close:focus-visible {
-        outline: 2px solid var(--color-primary, #00ff88);
+        outline: 2px solid var(--color-primary);
         outline-offset: 2px;
       }
       .modal-title {
-        font-family: var(--font-family-display, monospace);
-        font-size: var(--font-size-sm, 0.8rem);
-        color: var(--color-primary, #00ff88);
-        letter-spacing: var(--letter-spacing-terminal, 0.05em);
-        margin-bottom: 1rem;
+        margin: 0 0 0.75rem;
+        font-size: 16px;
+        font-weight: 600;
       }
       .help-section {
-        margin-bottom: 1rem;
+        margin-top: 1rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--color-border);
       }
       .help-section h3 {
-        font-size: 0.65rem;
-        color: var(--color-text-muted, #666680);
-        letter-spacing: var(--letter-spacing-terminal, 0.05em);
-        margin-bottom: 0.5rem;
-        text-transform: uppercase;
+        margin: 0 0 0.5rem;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--color-primary);
+      }
+      .help-section p {
+        margin: 0.5rem 0 0;
+        color: var(--color-text-muted);
+        max-width: 68ch;
       }
       .help-grid {
         display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 0.3rem 1rem;
-        font-size: 0.7rem;
+        grid-template-columns: max-content 1fr;
+        gap: 0.35rem 1rem;
+        margin: 0;
       }
-      .key-hint {
-        color: var(--color-primary, #00ff88);
-        font-family: var(--font-family-display, monospace);
+      .help-grid dt {
+        color: var(--color-text);
+        font-family: var(--font-family);
+        font-size: 12px;
+        padding-top: 1px;
       }
-      .help-note {
-        font-size: 0.65rem;
-        color: var(--color-text-muted, #666680);
-        margin-top: 0.5rem;
-        font-style: italic;
+      .help-grid dd {
+        margin: 0;
+        color: var(--color-text-muted);
+      }
+      .help-mono {
+        font-family: var(--font-family);
+        font-size: 12px;
+      }
+      @media (pointer: coarse) {
+        .modal-close {
+          width: 44px;
+          height: 44px;
+        }
+      }
+      @media (max-width: 420px) {
+        .modal-content {
+          padding: 1rem;
+        }
+        .help-grid {
+          grid-template-columns: 1fr;
+          gap: 0 0;
+        }
+        .help-grid dd {
+          margin-bottom: 0.4rem;
+        }
       }
     `,
   ],

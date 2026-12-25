@@ -1,0 +1,95 @@
+<section class="section" id="method" aria-labelledby="method-h">
+  <h2 class="section-heading" id="method-h" tabindex="-1">Method, assumptions and sources</h2>
+  <p class="lead">
+    Everything runs in your browser from published formulas. Results carry two to three significant
+    figures because the inputs do not support more.
+  </p>
+
+  <details class="fold">
+    <summary><h3>Training compute</h3></summary>
+    <p class="prose">
+      C ≈ 6ND: each weight costs 2 FLOPs per token forward (a multiply and an add) and 4 backward
+      (Kaplan et al. 2020, Hoffmann et al. 2022, App. F). The detailed count adds
+      2·n_layers·n_ctx·d_attn per token forward for attention scores and values and 2·d·V for the
+      output head; mixture-of-experts models count only the active experts.
+    </p>
+  </details>
+  <details class="fold">
+    <summary><h3>Scaling laws</h3></summary>
+    <p class="prose">
+      Parametric laws L(N, D) = E + A/N<sup>α</sup> + B/D<sup>β</sup> give the compute-optimal split
+      in closed form: N* = G·(C/6)<sup>β/(α+β)</sup>, G = (αA/(βB))<sup>1/(α+β)</sup>, D* = C/(6N*)
+      (Hoffmann et al. 2022, Eq. 4). Kaplan’s joint law, the Llama 3 and DeepSeek allocation fits
+      and the 20-tokens-per-parameter rule are solved numerically on 6ND = C.
+    </p>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="Laws and sources">
+      <table class="data">
+        <caption class="sr-only">
+          Laws, sources and fitted ranges
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Law</th>
+            <th scope="col">Kind</th>
+            <th scope="col" class="txt">Basis</th>
+            <th scope="col" class="txt">Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of laws; track l.id) {
+            <tr>
+              <th scope="row">{{ l.name }}</th>
+              <td>
+                <span class="badge" [class]="l.status">{{ l.status }}</span>
+              </td>
+              <td class="wrap">{{ l.basis }}</td>
+              <td class="wrap">
+                <a [href]="l.url" target="_blank" rel="noopener noreferrer">{{ l.source }}</a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <details class="fold">
+    <summary><h3>Uncertainty</h3></summary>
+    <p class="prose">
+      The 95% band refits Epoch AI’s replication of Chinchilla (Besiroglu et al. 2024) on their
+      public data: 4,000 bootstrap resamples of the same Huber objective, of which 200 complete
+      parameter sets ship with the page. Each point of the band evaluates the 200 sets and takes the
+      2.5% and 97.5% quantiles; parameters are never mixed across sets, because they are strongly
+      correlated. The band covers fitting error only, not the error of extrapolating the law itself.
+    </p>
+  </details>
+  <details class="fold">
+    <summary><h3>Inference and memory</h3></summary>
+    <p class="prose">
+      Decode costs about 2N FLOPs per generated token plus attention over the cache. Its speed is
+      bounded by max(FLOPs / peak, bytes read / bandwidth), the roofline model (Williams et al.
+      2009); real servers stay below it. KV cache = 2 · layers · KV heads · head dim · bytes per
+      value per token; MLA stores (d_c + d_R) values per layer instead. Mixed-precision Adam needs
+      16 bytes per parameter (Rajbhandari et al. 2019).
+    </p>
+  </details>
+  <details class="fold">
+    <summary><h3>Time, cost, energy</h3></summary>
+    <p class="prose">
+      Time = C / (devices × dense peak × MFU). Energy = device-hours × TDP × server factor × PUE;
+      the server factor is measured (Latif et al. 2024), not the nameplate. Cost is device-hours ×
+      price and excludes failed runs, experiments, staff and hardware purchase.
+    </p>
+  </details>
+  <details class="fold">
+    <summary><h3>Not modelled</h3></summary>
+    <ul class="list prose">
+      <li>
+        Data quality, mixtures, tokenizer and architecture changes move the loss more than any of
+        these laws capture.
+      </li>
+      <li>Downstream benchmark scores: loss is not accuracy.</li>
+      <li>Pipeline bubbles, failures, restarts and checkpointing in wall-clock time.</li>
+      <li>Fine-tuning, reinforcement learning and distillation compute.</li>
+    </ul>
+  </details>
+</section>

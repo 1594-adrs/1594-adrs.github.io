@@ -197,7 +197,7 @@ export const MATH_KEYBOARD_THEME_CSS = `:root {
   --keycap-text: var(--color-text);
   --keycap-text-hover: var(--color-primary);
   --keycap-text-active: var(--color-primary);
-  --keycap-text-pressed: var(--color-bg-dark);
+  --keycap-text-pressed: var(--color-on-primary);
   --keycap-secondary-background: var(--color-bg-dark);
   --keycap-secondary-background-hover: var(--color-glow-10);
   --keycap-secondary-border: var(--color-border-control);
@@ -213,8 +213,13 @@ export const MATH_KEYBOARD_THEME_CSS = `:root {
   --keycap-extra-small-font-size: 16px;
   --variant-panel-background: var(--color-bg-card);
   --variant-keycap-text: var(--color-text);
-  --variant-keycap-text-active: var(--color-bg-dark);
+  --variant-keycap-text-active: var(--color-on-primary);
   --variant-keycap-background-active: var(--color-primary);
+}
+@media (min-width: 600px) and (pointer: coarse) {
+  :root {
+    --keycap-max-width: 88px;
+  }
 }
 @media (max-width: 768px) {
   :root {
@@ -222,5 +227,15 @@ export const MATH_KEYBOARD_THEME_CSS = `:root {
     --keycap-font-size: 16px;
     --keycap-small-font-size: 14px;
     --keycap-extra-small-font-size: 14px;
+  }
+}
+@media (max-height: 500px) {
+  :root {
+    --keycap-height: 32px;
+    --keycap-gap: 4px;
+    --keycap-font-size: 15px;
+    --keyboard-padding-top: 2px;
+    --keyboard-padding-bottom: 2px;
+    --keyboard-toolbar-font-size: 14px;
   }
 }`;

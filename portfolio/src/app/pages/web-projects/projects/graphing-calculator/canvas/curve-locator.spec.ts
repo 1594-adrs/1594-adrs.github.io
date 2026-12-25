@@ -92,4 +92,38 @@ describe('findNearestCurvePoint', () => {
     const result = findNearestCurvePoint(curves, sx, sy, viewport, width, height, 12);
     expect(result!.param).toBe(result!.worldX);
   });
+  it.each([20, 50])('snaps to a steep line y = %sx with the pointer 1 px beside it', (k) => {
+    const curves = [
+      { index: 0, color: '#fff', mode: 'explicit' as const, fn: (x: number) => k * x },
+    ];
+    let snapped = 0;
+    let total = 0;
+    for (let wy = -6; wy <= 6; wy += 0.25) {
+      const [sx, sy] = viewport.worldToScreen(wy / k, wy, width, height);
+      total++;
+      const r = findNearestCurvePoint(curves, sx + 1, sy, viewport, width, height, 12);
+      if (r && r.distancePx <= 2) {
+        snapped++;
+        expect(r.worldY).toBeCloseTo(k * r.worldX, 9);
+      }
+    }
+    expect(snapped).toBe(total);
+  });
+
+  it('does not snap to the gap across a tan(x) pole', () => {
+    const curves = [{ index: 0, color: '#fff', mode: 'explicit' as const, fn: Math.tan }];
+    const [sx, sy] = viewport.worldToScreen(Math.PI / 2, 0, width, height);
+    expect(findNearestCurvePoint(curves, sx, sy, viewport, width, height, 12)).toBeNull();
+  });
+
+  it('snaps to a steep explicit-y curve (x = 20y) beside it', () => {
+    const curves = [
+      { index: 0, color: '#fff', mode: 'explicit-y' as const, fn: (y: number) => 20 * y },
+    ];
+    const [sx, sy] = viewport.worldToScreen(5, 0.25, width, height);
+    const r = findNearestCurvePoint(curves, sx, sy + 1, viewport, width, height, 12);
+    expect(r).not.toBeNull();
+    expect(r!.distancePx).toBeLessThan(2);
+    expect(r!.param).toBeCloseTo(r!.worldY, 12);
+  });
 });

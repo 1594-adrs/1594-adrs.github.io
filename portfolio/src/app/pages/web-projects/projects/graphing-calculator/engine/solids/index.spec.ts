@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { computeSolid } from './index';
 import { evaluate } from '../evaluator';
 import { parse } from '../parser';
-import type { SolidCurve, SolidSpec } from './solid.types';
+import { integrateAdaptive } from '../quadrature';
+import type { SolidCurve, SolidResult, SolidSpec } from './solid.types';
 
 function relErr(actual: number, expected: number): number {
   return Math.abs(actual - expected) / Math.max(1, Math.abs(expected));
@@ -701,5 +702,133 @@ describe('computeSolid washers of y = 3+2x-x², y = 0', () => {
     const r = computeSolid({ method: 'disk-washer', ...partial });
     expect(relErr(r.volume!, volume)).toBeLessThanOrEqual(1e-9);
     expect(r.exact).toBe(exact);
+  });
+});
+
+function termSum(r: SolidResult): number {
+  return r.terms.reduce((sum, term) => {
+    const c = term.coefficient ? evaluate(term.coefficient, { π: Math.PI }) : 1;
+    const f = (t: number) => c * evaluate(term.integrand, { x: t, y: t, π: Math.PI });
+    return sum + integrateAdaptive(f, term.a, term.b, { tol: 1e-11 }).value;
+  }, 0);
+}
+
+describe('computeSolid: displayed terms integrate to the volume', () => {
+  it.each([1, 0.5])(
+    'washer [x^2, 4] on [0,2] about y = %s splits where x^2 crosses the axis',
+    (k) => {
+      const r = computeSolid({
+        method: 'disk-washer',
+        variable: 'x',
+        curves: [curveFromExpr('x^2'), curveFromExpr('4', 'f2')],
+        a: 0,
+        b: 2,
+        axis: { orientation: 'horizontal', value: k },
+      });
+      expect(r.terms.length).toBeGreaterThan(1);
+      expect(relErr(termSum(r), r.volume!)).toBeLessThanOrEqual(1e-8);
+      if (k === 1) expect(r.exact).toBe('232π/15');
+    },
+  );
+
+  it('washer [2, -1-x] on [0,2] about y = 0 splits where the far curve switches', () => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr('2'), curveFromExpr('-1-x', 'f2')],
+      a: 0,
+      b: 2,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    expect(relErr(r.volume!, (4 + 19 / 3) * Math.PI)).toBeLessThanOrEqual(1e-9);
+    expect(relErr(termSum(r), r.volume!)).toBeLessThanOrEqual(1e-8);
+  });
+
+  it.each([
+    ['one curve', ['sin(150x)']],
+    ['two curves', ['sin(150x)', '0.5sin(150x)']],
+  ])('shell with missed crossings (%s) hides the formula but keeps V and S', (_, exprs) => {
+    const r = computeSolid({
+      method: 'shell',
+      variable: 'x',
+      curves: exprs.map((e, i) => curveFromExpr(e, `f${i + 1}`)),
+      a: 0,
+      b: 10,
+      axis: { orientation: 'vertical', value: -1 },
+    });
+    expect(r.volume).not.toBeNull();
+    expect(r.surfaceArea).not.toBeNull();
+    expect(r.terms).toEqual([]);
+    expect(r.issues.map((i) => i.code)).toContain('inaccurate');
+  });
+
+  it('keeps a single disk term when one curve crosses the axis', () => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr('sin(x)')],
+      a: 0,
+      b: 2 * Math.PI,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    expect(r.terms).toHaveLength(1);
+    expect(relErr(r.volume!, Math.PI * Math.PI)).toBeLessThanOrEqual(1e-9);
+  });
+});
+
+describe('computeSolid surface warning', () => {
+  it('explains a missing surface area when the oscillation cannot be resolved', () => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr('sin(3000*x)')],
+      a: 0,
+      b: Math.PI,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    expect(r.volume).not.toBeNull();
+    expect(r.surfaceArea).toBeNull();
+    expect(r.issues.some((i) => i.message.includes('surface area is not shown'))).toBe(true);
+  });
+});
+
+describe('computeSolid with thousands of pieces', () => {
+  it('4 oscillating curves on [0, 10] stay interactive (was ~7 s with a linear piece lookup)', () => {
+    const curves = ['sin(50*x)', 'cos(50*x)', 'sin(37*x)', 'cos(41*x)'].map((e, i) =>
+      curveFromExpr(e, `f${i + 1}`),
+    );
+    const start = performance.now();
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves,
+      a: 0,
+      b: 10,
+      axis: { orientation: 'horizontal', value: 0 },
+    });
+    const elapsed = performance.now() - start;
+    expect(r.pieces.length).toBeGreaterThan(1000);
+    expect(relErr(r.volume!, 27.5998647)).toBeLessThanOrEqual(1e-7);
+    expect(elapsed).toBeLessThan(4000);
+  });
+});
+
+describe('computeSolid disk with a curve that touches the axis at the midpoint', () => {
+  it.each([
+    ['x^2', -1, 1, 0],
+    ['x^3', -1, 1, 0],
+    ['x-1', 0, 2, 0],
+    ['x^2', 0, 2, 1],
+  ])('%s on [%d, %d] around y = %d shows its formula', (expr, a, b, value) => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr(expr, 'f1')],
+      a,
+      b,
+      axis: { orientation: 'horizontal', value },
+    });
+    expect(r.terms.length).toBeGreaterThan(0);
+    expect(r.issues).toEqual([]);
   });
 });

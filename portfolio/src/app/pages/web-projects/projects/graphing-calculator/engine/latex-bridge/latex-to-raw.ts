@@ -1032,6 +1032,8 @@ function splitLatexDomain(latex: string): [string, string] | null {
   return [m[1], m[2]];
 }
 
+export const TOO_COMPLEX = 'Expression too complex';
+
 /** LaTeX (MathLive output) -> parser syntax. Never throws. */
 export function latexToRaw(latex: string): LatexToRawResult {
   const issues = new Set<string>();
@@ -1048,7 +1050,7 @@ export function latexToRaw(latex: string): LatexToRawResult {
     const raw = new LatexParser(tokenize(latex), issues).parseTop();
     return { raw, issues: [...issues] };
   } catch {
-    issues.add('Expression too complex');
+    issues.add(TOO_COMPLEX);
     return { raw: '', issues: [...issues] };
   }
 }

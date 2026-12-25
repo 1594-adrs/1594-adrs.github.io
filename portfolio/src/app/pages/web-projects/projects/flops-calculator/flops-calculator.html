@@ -1,0 +1,97 @@
+<div class="page">
+  <header class="intro">
+    <a routerLink="/web-projects" class="back">&lt; Web projects</a>
+    <h1>FLOPs and scaling-law calculator</h1>
+    <p class="lead">
+      How much compute does a language model need, how big should it be, how long will it train and
+      what will it cost? Estimates from published scaling laws, with their uncertainty and the range
+      where they were measured.
+    </p>
+    <div class="actions">
+      <button type="button" class="btn-s primary" (click)="startTour()">
+        Take the guided tour (Llama 3.1 405B)
+      </button>
+      <div class="buttons" role="group" aria-labelledby="examples-label">
+        <span class="label" id="examples-label">Or load a real run:</span>
+        @for (e of examples; track e.id) {
+          <button type="button" class="btn-s" [title]="e.summary" (click)="loadExample(e.id)">
+            {{ e.label }}
+          </button>
+        }
+        <button type="button" class="btn-s quiet" (click)="reset()">Reset</button>
+      </div>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite">{{ status() }}</p>
+  </header>
+
+  <div class="layout">
+    <aside class="rail" aria-label="Navigation and current plan">
+      <nav class="toc" aria-label="Calculator sections" #toc>
+        @for (s of sections; track s.id) {
+          <a
+            [href]="'#' + s.id"
+            [attr.aria-current]="active() === s.id ? 'location' : null"
+            (click)="$event.preventDefault(); goTo(s.id)"
+            >{{ s.label }}</a
+          >
+        }
+      </nav>
+      <dl class="plan" aria-label="Current plan">
+        @for (r of plan(); track r.label) {
+          <div [class.extra]="r.extra">
+            <dt>{{ r.label }}</dt>
+            <dd>{{ r.value }}</dd>
+          </div>
+        }
+      </dl>
+      @if (fs.planIssues().length) {
+        <p class="plan-note">Extrapolated: outside the range where this law was measured.</p>
+      }
+      <button type="button" class="btn-s copy" (click)="copyLink()">
+        <app-icon name="copy" /><span>Copy link</span>
+      </button>
+      @if (status()) {
+        <p class="status" aria-hidden="true">{{ status() }}</p>
+      }
+    </aside>
+
+    <div class="content">
+      <app-budget-section />
+      <app-loss-section />
+      <app-architecture-section />
+      <app-run-section />
+      <app-learning-rate-section />
+      <app-method-section />
+
+      @if (tourStep() !== null) {
+        <aside class="tour" aria-labelledby="tour-h" aria-live="polite">
+          <details open>
+            <summary>
+              <h2 id="tour-h">{{ tour[tourStep()!].title }}</h2>
+              <span class="tour-count">{{ tourStep()! + 1 }} of {{ tour.length }}</span>
+            </summary>
+            <p>{{ tour[tourStep()!].body }}</p>
+          </details>
+          <div class="buttons">
+            <button
+              type="button"
+              class="btn-s"
+              [disabled]="tourStep() === 0"
+              (click)="showStep(tourStep()! - 1)"
+            >
+              Previous
+            </button>
+            @if (tourStep()! < tour.length - 1) {
+              <button type="button" class="btn-s primary" (click)="showStep(tourStep()! + 1)">
+                Next
+              </button>
+              <button type="button" class="btn-s quiet" (click)="endTour()">Close tour</button>
+            } @else {
+              <button type="button" class="btn-s primary" (click)="endTour()">Finish</button>
+            }
+          </div>
+        </aside>
+      }
+    </div>
+  </div>
+</div>

@@ -131,6 +131,112 @@ describe('MathInput', () => {
       expect(nativeInput(fixture).getAttribute('placeholder')).toBe('e.g. x^2');
     });
   });
+
+  it('keeps the last value when the typed LaTeX is too deeply nested to convert', async () => {
+    const fixture = await mount({ value: 'x^2' });
+    const onValue = vi.fn();
+    const onIssues = vi.fn();
+    fixture.componentInstance.valueChange.subscribe(onValue);
+    fixture.componentInstance.issuesChange.subscribe(onIssues);
+    let latex = '';
+    const field = Object.assign(new EventTarget(), {
+      getValue: () => latex,
+      setValue: () => undefined,
+    });
+    (fixture.componentInstance as unknown as { configure(el: unknown): void }).configure(field);
+
+    latex = '\\left('.repeat(2000) + 'x' + '\\right)'.repeat(2000);
+    field.dispatchEvent(new Event('input'));
+
+    expect(onValue).not.toHaveBeenCalled();
+    expect(onIssues).toHaveBeenCalledWith(['Expression too complex']);
+  });
+  it.each(['(', ')', '+'])(
+    'leaves a non-empty exponent before typing %s (x^2(x+1), (x^2))',
+    async (key) => {
+      const fixture = await mount({ value: 'x^2' });
+      const executeCommand = vi.fn();
+      const field = Object.assign(new EventTarget(), {
+        getValue: () => 'x^{2}',
+        setValue: () => undefined,
+        executeCommand,
+        position: 3,
+        selectionIsCollapsed: true,
+        _mathfield: { model: { at: () => ({ parentBranch: 'superscript', type: 'mord' }) } },
+      });
+      (fixture.componentInstance as unknown as { configure(el: unknown): void }).configure(field);
+
+      field.dispatchEvent(new KeyboardEvent('keydown', { key }));
+
+      expect(executeCommand).toHaveBeenCalledWith('moveAfterParent');
+    },
+  );
+
+  it('keeps a bracket typed right after ^ in the exponent (e^(x+1))', async () => {
+    const fixture = await mount({ value: 'e^' });
+    const executeCommand = vi.fn();
+    const field = Object.assign(new EventTarget(), {
+      getValue: () => 'e^{}',
+      setValue: () => undefined,
+      executeCommand,
+      position: 2,
+      selectionIsCollapsed: true,
+      _mathfield: { model: { at: () => ({ parentBranch: 'superscript', type: 'first' }) } },
+    });
+    (fixture.componentInstance as unknown as { configure(el: unknown): void }).configure(field);
+
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: '(' }));
+
+    expect(executeCommand).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['x', '2', true],
+    ['s', '2', true],
+    ['x', '10', true],
+    ['x', '2.5', true],
+    ['x', '-1', true],
+    ['x', '−1', true],
+    ['3', '2', false],
+    ['.', '2', false],
+    ['y', 'x', false],
+    ['x', '2x', false],
+    ['x', '-', false],
+  ])('typing %s after the exponent %s leaves it: %s', async (key, exponent, leaves) => {
+    expect(await leavesExponent(key, exponent, 'x')).toBe(leaves);
+  });
+
+  it.each([
+    ['x', '2'],
+    ['x', '-2'],
+  ])('keeps a letter in a numeric exponent of e (e^%s with %s: decay)', async (key, exponent) => {
+    expect(await leavesExponent(key, exponent, 'e')).toBe(false);
+  });
+
+  async function leavesExponent(key: string, exponent: string, base: string) {
+    const fixture = await mount({ value: 'x^2' });
+    const executeCommand = vi.fn();
+    const siblings = [{ type: 'first', value: '' }, ...[...exponent].map((value) => ({ value }))];
+    const caret = {
+      parentBranch: 'superscript',
+      type: 'mord',
+      siblings,
+      parent: { type: 'subsup', leftSibling: { value: base } },
+    };
+    const field = Object.assign(new EventTarget(), {
+      getValue: () => `x^{${exponent}}`,
+      setValue: () => undefined,
+      executeCommand,
+      position: 3,
+      selectionIsCollapsed: true,
+      _mathfield: { model: { at: () => caret } },
+    });
+    (fixture.componentInstance as unknown as { configure(el: unknown): void }).configure(field);
+
+    field.dispatchEvent(new KeyboardEvent('keydown', { key }));
+
+    return executeCommand.mock.calls.length > 0;
+  }
   // The <math-field> branch is not covered here: the loader cannot be mocked under the Angular
   // unit-test runner and jsdom cannot run MathLive. It is verified in a real browser.
 });

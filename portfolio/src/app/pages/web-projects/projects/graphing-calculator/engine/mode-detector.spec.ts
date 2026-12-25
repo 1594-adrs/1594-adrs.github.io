@@ -130,3 +130,16 @@ describe('slider rows', () => {
     expect(['x', 'y', 't', 'r', 'e', 'X', 'pi', 'theta', 'ab'].some(isParamName)).toBe(false);
   });
 });
+
+describe('mode detection follows the parser split rule', () => {
+  it('x = ye^2 is explicit-y (y*e^2), a = xe is not a slider', () => {
+    expect(detectCurveMode('x = ye^2')).toBe('explicit-y');
+    expect(detectCurveMode('x = 2ysin(y)')).toBe('explicit-y');
+    expect(sliderName('a = xe')).toBeNull();
+  });
+
+  it('the x inside exp does not count', () => {
+    expect(detectCurveMode('x = exp(2)')).not.toBe('explicit-y');
+    expect(sliderName('a = exp(1)')).toBe('a');
+  });
+});

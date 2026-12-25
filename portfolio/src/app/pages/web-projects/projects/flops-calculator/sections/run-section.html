@@ -1,0 +1,343 @@
+<section class="section" id="run" aria-labelledby="run-h">
+  <h2 class="section-heading" id="run-h" tabindex="-1">
+    Hardware, time, cost, energy and regulation
+  </h2>
+  <p class="lead">
+    t = C / (devices × dense peak × MFU), the hardware method used by Epoch AI and by the EU
+    guidelines. Peaks are dense figures from vendor datasheets (NVIDIA quotes sparse ones; they are
+    halved). Prices and grid intensity are list values from 2026-12-24 and change often.
+  </p>
+
+  <div class="fields">
+    <label class="field">
+      Accelerator
+      <select (change)="fs.patch({ acceleratorId: $any($event.target).value })">
+        @for (a of accelerators; track a.id) {
+          <option [value]="a.id" [selected]="a.id === fs.state().acceleratorId">
+            {{ a.name }} ({{ a.year }})
+          </option>
+        }
+      </select>
+    </label>
+    <app-quantity-input
+      label="Devices"
+      [value]="fs.state().devices"
+      [integer]="true"
+      [min]="1"
+      [max]="1e7"
+      (valueChange)="fs.patch({ devices: $event })"
+    />
+    <label class="field">
+      MFU (%)
+      <input
+        class="num"
+        type="number"
+        min="1"
+        max="100"
+        step="1"
+        [value]="fs.state().mfu * 100"
+        (change)="fs.patch({ mfu: $any($event.target).value / 100 })"
+      />
+    </label>
+    <label class="field">
+      Training precision
+      <select
+        [value]="fs.state().trainPrecision"
+        (change)="fs.patch({ trainPrecision: $any($event.target).value })"
+      >
+        <option value="bf16">BF16</option>
+        <option value="fp8">FP8</option>
+      </select>
+    </label>
+    <label class="field">
+      Compute to schedule
+      <select
+        [value]="fs.state().runSource"
+        (change)="fs.patch({ runSource: $any($event.target).value })"
+      >
+        <option value="plan">Plan, 6ND</option>
+        <option value="architecture">Architecture, detailed count</option>
+      </select>
+    </label>
+  </div>
+  <p class="note">
+    {{ fs.accelerator().name }}: {{ sci(peak() / 1e12, 4) }} TFLOP/s dense,
+    {{ bytes(fs.accelerator().memoryBytes) }},
+    {{ fs.accelerator().tdp ? fs.accelerator().tdp + ' W' : 'power not published' }}.
+    {{ fs.accelerator().source }}.
+    @if (noFp8()) {
+      No FP8 figure is published for this chip; BF16 is used.
+    }
+    Published MFU: GPT-3 21%, Gopher 33%, Llama 3 405B 38–43%, PaLM 46%, MegaScale 55%.
+  </p>
+
+  <dl class="stats thirds" aria-live="polite">
+    <div class="stat">
+      <dt>Compute</dt>
+      <dd>{{ sci(fs.runFlops()) }} FLOP</dd>
+    </div>
+    <div class="stat">
+      <dt>Wall-clock time</dt>
+      <dd>{{ duration(fs.run().seconds) }}</dd>
+      <small>without failures or restarts</small>
+    </div>
+    <div class="stat">
+      <dt>Device-hours</dt>
+      <dd>{{ count(fs.run().deviceHours) }}</dd>
+    </div>
+    <div class="stat">
+      <dt>Cost of the final run</dt>
+      <dd>{{ money(fs.run().cost) }}</dd>
+      <small>at {{ money(fs.state().price) }} per device-hour</small>
+    </div>
+    <div class="stat">
+      <dt>Energy</dt>
+      <dd>{{ fs.accelerator().tdp ? sci(fs.run().energyKWh / 1000, 2) + ' MWh' : 'unknown' }}</dd>
+      @if (fs.accelerator().tdp) {
+        <small
+          >range {{ sci(fs.runEnergyRange().low / 1000, 2) }} –
+          {{ sci(fs.runEnergyRange().high / 1000, 2) }} MWh</small
+        >
+      }
+    </div>
+    <div class="stat">
+      <dt>Emissions</dt>
+      <dd>{{ fs.accelerator().tdp ? sci(fs.run().co2Tonnes, 2) + ' t CO₂e' : 'unknown' }}</dd>
+      <small>at {{ fs.state().carbon }} g/kWh</small>
+    </div>
+  </dl>
+
+  <details class="fold">
+    <summary>
+      Price, power and grid assumptions
+      <small>{{ money(fs.state().price) }}/h, PUE {{ fs.state().pue }}</small>
+    </summary>
+    <div class="fields">
+      <label class="field">
+        Price per device-hour (USD)
+        <input
+          class="num"
+          type="number"
+          min="0"
+          step="0.01"
+          [value]="fs.state().price"
+          (change)="fs.patch({ price: +$any($event.target).value })"
+        />
+      </label>
+      <label class="field">
+        Server power over device TDP
+        <input
+          class="num"
+          type="number"
+          min="1"
+          max="5"
+          step="0.01"
+          [value]="fs.state().nodeFactor"
+          (change)="fs.patch({ nodeFactor: +$any($event.target).value })"
+        />
+      </label>
+      <label class="field">
+        Data-centre PUE
+        <input
+          class="num"
+          type="number"
+          min="1"
+          max="5"
+          step="0.01"
+          [value]="fs.state().pue"
+          (change)="fs.patch({ pue: +$any($event.target).value })"
+        />
+      </label>
+      <label class="field">
+        Grid intensity (g CO₂e/kWh)
+        <input
+          class="num"
+          type="number"
+          min="0"
+          max="2000"
+          step="1"
+          [value]="fs.state().carbon"
+          (change)="fs.patch({ carbon: +$any($event.target).value })"
+        />
+      </label>
+    </div>
+    <ul class="presets">
+      @for (p of prices; track p.label) {
+        <li>
+          <button type="button" class="btn-s" (click)="fs.patch({ price: p.price })">
+            {{ p.label }}: {{ money(p.price) }}
+          </button>
+          <span class="note">{{ p.source }}</span>
+        </li>
+      }
+    </ul>
+    <p class="note">
+      Server factor 1.4 is the measured median of an 8×H100 node in training (Latif et al. 2024);
+      the DGX H100 rating is 1.82. PUE 1.09 is Google’s 2025 fleet, 1.52 the 2026 industry average
+      (Uptime Institute). The energy range uses those extremes. Grid: world average 2025, 458 g/kWh
+      (Ember). Cost covers the final run only; Cottier et al. 2024 estimate that hardware and staff
+      for the whole project cost several times more.
+    </p>
+  </details>
+
+  <h3>Where this run sits</h3>
+  <div class="ruler" #rulerBox>
+    <svg
+      [attr.viewBox]="'0 0 ' + RW() + ' ' + ruler().height"
+      role="img"
+      aria-label="Log-scale ruler of training compute with published runs and legal thresholds; the tables below list the same values."
+    >
+      <rect [attr.width]="RW()" [attr.height]="ruler().height" [attr.fill]="ink.surface" />
+      @for (t of ruler().thresholds; track t.label) {
+        <line
+          [attr.x1]="t.px"
+          [attr.x2]="t.px"
+          [attr.y1]="t.y - 10"
+          [attr.y2]="ruler().axis"
+          [attr.stroke]="ink.threshold"
+          stroke-dasharray="3 3"
+        />
+      }
+      @for (r of ruler().refs; track r.label) {
+        <line
+          [attr.x1]="r.px"
+          [attr.x2]="r.px"
+          [attr.y1]="r.y + 4"
+          [attr.y2]="ruler().axis"
+          [attr.stroke]="ink.axis"
+        />
+        <circle [attr.cx]="r.px" [attr.cy]="ruler().axis" r="4" [attr.fill]="ink.text" />
+      }
+      @for (r of ruler().labels; track r.label) {
+        <text
+          [attr.x]="r.x"
+          [attr.y]="r.y"
+          font-size="12"
+          [attr.fill]="r.fill"
+          [attr.stroke]="ink.surface"
+          stroke-width="4"
+          paint-order="stroke"
+        >
+          {{ r.label }}
+        </text>
+      }
+      <line
+        [attr.x1]="PAD"
+        [attr.x2]="RW() - PAD"
+        [attr.y1]="ruler().axis"
+        [attr.y2]="ruler().axis"
+        [attr.stroke]="ink.axis"
+      />
+      @for (t of ruler().ticks; track t.label) {
+        <text
+          [attr.x]="t.px"
+          [attr.y]="ruler().axis + 20"
+          text-anchor="middle"
+          font-size="12"
+          [attr.fill]="ink.muted"
+        >
+          {{ t.label }}
+        </text>
+      }
+      <line
+        [attr.x1]="ruler().plan"
+        [attr.x2]="ruler().plan"
+        [attr.y1]="ruler().axis - 8"
+        [attr.y2]="ruler().axis + 8"
+        [attr.stroke]="ink.plan"
+        stroke-width="3"
+      />
+      <text
+        [attr.x]="ruler().plan"
+        [attr.y]="ruler().axis + 40"
+        text-anchor="middle"
+        font-size="12"
+        [attr.fill]="ink.plan"
+      >
+        This run
+      </text>
+    </svg>
+  </div>
+
+  <h3>Legal compute thresholds (as of 2026-12-24)</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Legal compute thresholds">
+    <table class="data">
+      <caption class="sr-only">
+        Legal compute thresholds (as of 2026-12-24)
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Rule</th>
+          <th scope="col">Threshold</th>
+          <th scope="col">Status</th>
+          <th scope="col">This run</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of fs.thresholds(); track t.id) {
+          <tr>
+            <th scope="row">
+              <a [href]="t.url" target="_blank" rel="noopener noreferrer">{{ t.label }}</a>
+            </th>
+            <td>{{ sci(t.flops, 1) }}</td>
+            <td>{{ t.status }}</td>
+            <td [class.bad]="t.crossed">{{ t.crossed ? 'Above' : 'Below' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    The EU counts cumulative compute including synthetic-data generation and fine-tuning, all
+    precisions alike, and accepts estimates within 30%. Modifying a model with more than a third of
+    its original compute ({{ sci(fs.runFlops() * euFraction) }} FLOP for this run) makes the
+    modifier a provider. US state laws also require revenue above $500M for most duties. Epoch AI
+    lists at least {{ epoch.above1e25 }} models above 10²⁵ FLOP and {{ epoch.above1e26 }} above 10²⁶
+    (data downloaded {{ epoch.date }}); many models have no estimate.
+  </p>
+
+  <details class="fold">
+    <summary>
+      <h3>Published runs: reported compute against 6ND</h3>
+      <small>{{ refs.length }} models</small>
+    </summary>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="Published runs">
+      <table class="data">
+        <caption class="sr-only">
+          Published runs: reported compute against 6ND
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Model</th>
+            <th scope="col">N</th>
+            <th scope="col">D</th>
+            <th scope="col">Compute</th>
+            <th scope="col">6ND</th>
+            <th scope="col">Kind</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of refs; track r.id) {
+            <tr>
+              <th scope="row">
+                <a [href]="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a>
+              </th>
+              <td>
+                {{ count(r.params)
+                }}{{ r.activeParams ? ' (' + count(r.activeParams) + ' active)' : '' }}
+              </td>
+              <td>{{ count(r.tokens) }}</td>
+              <td>{{ sci(r.compute) }}</td>
+              <td>{{ sci(6 * (r.activeParams ?? r.params) * r.tokens) }}</td>
+              <td [title]="r.computeNote">{{ r.computeKind }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Matching 6ND against GPT-3 or Llama 3 proves little: their reported figures are themselves
+      6ND. Hoffmann et al. (Table A4) counted every layer and found 0.99–1.10 times 6ND.
+    </p>
+  </details>
+</section>

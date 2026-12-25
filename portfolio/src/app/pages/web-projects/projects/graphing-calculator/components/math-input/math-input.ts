@@ -14,19 +14,42 @@ import {
   viewChild,
 } from '@angular/core';
 import type { MathfieldElement } from 'mathlive';
-import { latexToRaw, rawToLatex } from '../../engine/latex-bridge/latex-bridge';
+import { latexToRaw, rawToLatex, TOO_COMPLEX } from '../../engine/latex-bridge/latex-bridge';
 import { SAFE_INLINE_SHORTCUTS } from '../../keyboard/math-keyboard-layout';
 import { loadMathlive, setMathKeyboardKind, type MathFieldKind } from './mathlive-loader';
 
-/** Keys that end a typed exponent (`x^10+1`): with smartSuperscript off, MathLive keeps them inside. */
-const EXPONENT_TERMINATORS = new Set(['+', '-', '*', '/', '=', '<', '>', ',', '{']);
+/** With smartSuperscript off MathLive keeps these inside an exponent; a bracket right after `^` stays. */
+const EXPONENT_TERMINATORS = new Set(['+', '-', '*', '/', '=', '<', '>', ',', '{', '(', ')']);
+/** A letter ends a numeric exponent (`x^2x`, `x^2sin(x)`), except on `e` (`e^-2x` is decay). */
+const NUMERIC_EXPONENT = /^[-−]?[\d.]+$/;
 
-/** Caret sits directly in a non-empty superscript. Uses MathLive's model (no public API for it). */
-function inNonEmptySuperscript(mf: MathfieldElement): boolean {
+interface ModelAtom {
+  parentBranch?: unknown;
+  type?: string;
+  value?: string;
+  siblings?: ModelAtom[];
+  parent?: ModelAtom;
+  leftSibling?: ModelAtom;
+}
+
+/** Reads MathLive's private model: there is no public API for the caret's superscript. */
+function superscriptText(mf: MathfieldElement): { base: string; text: string } | null {
   const model = (mf as unknown as { _mathfield?: { model?: { at(i: number): unknown } } })
     ._mathfield?.model;
-  const atom = model?.at(mf.position) as { parentBranch?: unknown; type?: string } | undefined;
-  return mf.selectionIsCollapsed && atom?.parentBranch === 'superscript' && atom.type !== 'first';
+  const atom = model?.at(mf.position) as ModelAtom | undefined;
+  if (!mf.selectionIsCollapsed || atom?.parentBranch !== 'superscript' || atom.type === 'first')
+    return null;
+  const text = (atom.siblings ?? [])
+    .map((a) => (a.type === 'first' ? '' : (a.value ?? '?')))
+    .join('');
+  const holder = atom.parent;
+  const base = holder?.type === 'subsup' ? holder.leftSibling : holder;
+  return { base: base?.value ?? '', text };
+}
+
+function endsExponent(key: string, exp: { base: string; text: string }): boolean {
+  if (EXPONENT_TERMINATORS.has(key)) return true;
+  return /^[a-z]$/i.test(key) && exp.base !== 'e' && NUMERIC_EXPONENT.test(exp.text);
 }
 
 /** Placeholder is LaTeX in MathLive: wrap plain text safely. */
@@ -131,6 +154,10 @@ export class MathInput {
 
     const onInput = () => {
       const { raw, issues } = latexToRaw(mf.getValue('latex'));
+      if (issues.includes(TOO_COMPLEX)) {
+        this.issuesChange.emit(issues);
+        return;
+      }
       this.lastRaw = raw;
       this.valueChange.emit(raw);
       this.issuesChange.emit(issues);
@@ -142,8 +169,9 @@ export class MathInput {
     const onBlur = () => this.blurred.emit();
     const onKey = (e: Event) => this.keyDown.emit(e as KeyboardEvent);
     const onExponentKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || !EXPONENT_TERMINATORS.has(e.key)) return;
-      if (inNonEmptySuperscript(mf)) mf.executeCommand('moveAfterParent');
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const exponent = superscriptText(mf);
+      if (exponent !== null && endsExponent(e.key, exponent)) mf.executeCommand('moveAfterParent');
     };
     // Plain-text math (`sin(x)+cos(x)`, `x^(1/3)`) is not LaTeX: convert it with the raw bridge.
     const onPaste = (e: ClipboardEvent) => {

@@ -168,12 +168,14 @@
 
         @if (!v.error) {
           <ul class="legend" aria-label="On the graph">
-            <li><span class="mark tick" [style.--c]="colors.field"></span>slope field</li>
-            <li><span class="mark line" [style.--c]="colors.solution"></span>solution</li>
-            <li><span class="mark dot" [style.--c]="colors.solution"></span>(x₀, y₀)</li>
+            <li><span class="mark tick" [style.--c]="colors().field"></span>slope field</li>
+            <li><span class="mark line" [style.--c]="colors().solution"></span>solution</li>
+            <li><span class="mark dot" [style.--c]="colors().solution"></span>(x₀, y₀)</li>
             @if (v.end?.status === 'ok' && v.xEnd !== null) {
               <li>
-                <span class="mark ring" [style.--c]="colors.solution"></span>y({{ format(v.xEnd) }})
+                <span class="mark ring" [style.--c]="colors().solution"></span>y({{
+                  format(v.xEnd)
+                }})
               </li>
             }
           </ul>
@@ -274,10 +276,10 @@
 
           @if (!v.message) {
             <ul class="legend" aria-label="On the graph">
-              <li><span class="mark dot" [style.--c]="colors.term"></span>(n, aₙ)</li>
-              <li><span class="mark ring" [style.--c]="colors.partial"></span>(n, Sₙ)</li>
+              <li><span class="mark dot" [style.--c]="colors().term"></span>(n, aₙ)</li>
+              <li><span class="mark ring" [style.--c]="colors().partial"></span>(n, Sₙ)</li>
               @if (v.sum.status === 'finite') {
-                <li><span class="mark dash" [style.--c]="colors.sum"></span>sum</li>
+                <li><span class="mark dash" [style.--c]="colors().sum"></span>sum</li>
               }
             </ul>
 
@@ -329,7 +331,7 @@
                   [checked]="state.selected()?.index === c.index"
                   (change)="state.select(c.index)"
                 />
-                <span class="swatch" [style.background]="c.color"></span>
+                <span class="swatch" [style.background]="curveColor(c.color)"></span>
                 {{ c.label }}
               </label>
             }
@@ -551,8 +553,12 @@
           @if (!state.taylorBlocked() && state.taylor(); as t) {
             @if (!t.message) {
               <ul class="legend" aria-label="On the graph">
-                <li><span class="mark dash" [style.--c]="t.color"></span>P{{ sub(t.order) }}(x)</li>
-                <li><span class="mark ring" [style.--c]="t.color"></span>(a, f(a))</li>
+                <li>
+                  <span class="mark dash" [style.--c]="curveColor(t.color)"></span>P{{
+                    sub(t.order)
+                  }}(x)
+                </li>
+                <li><span class="mark ring" [style.--c]="curveColor(t.color)"></span>(a, f(a))</li>
               </ul>
             }
           }

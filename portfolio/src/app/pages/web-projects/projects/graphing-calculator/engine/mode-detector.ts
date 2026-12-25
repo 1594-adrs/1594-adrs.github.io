@@ -6,6 +6,7 @@
  * app-level `CurveMode` and can be assigned to it directly.
  */
 import { splitDomain } from './domain';
+import { splitIdentifier } from './parser';
 
 export type DetectedCurveMode =
   'explicit' | 'explicit-y' | 'implicit' | 'parametric' | 'polar' | 'slider';
@@ -19,13 +20,18 @@ export function isParamName(name: string): boolean {
   return /^[A-Za-z]$/.test(name) && !RESERVED_NAMES.has(name);
 }
 
-/** Whether `text` mentions a curve variable (x, y, t, r, theta), using the parser's split rule:
- *  a letter run made only of x/y/t is implicit multiplication (`2xt`). */
-function mentionsCurveVariable(text: string): boolean {
-  for (const [run] of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
-    if (/^[xyt]+$/.test(run) || run === 'r' || run === 'theta') return true;
+/** Letter runs split as the parser does (`2xt`, `xsin(x)`). */
+function identifiers(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+    const callFollows = /^\s*[(^]/.test(text.slice(m.index + m[0].length));
+    out.push(...(splitIdentifier(m[0], callFollows) ?? [m[0]]));
   }
-  return false;
+  return out;
+}
+
+function mentionsCurveVariable(text: string): boolean {
+  return identifiers(text).some((n) => ['x', 'y', 't', 'r', 'theta'].includes(n));
 }
 
 /**
@@ -86,12 +92,9 @@ export function maskNested(raw: string): string {
 }
 
 /** Whether curve variable `name` (x/y/t) appears in `expr` under the parser's split rule: `2y`,
- *  `xy` mention it, the 'x' inside 'exp' does not. */
+ *  `xy`, `ye^2` mention it, the 'x' inside 'exp' does not. */
 function containsVariable(expr: string, name: string): boolean {
-  for (const [run] of expr.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
-    if (/^[xyt]+$/.test(run) && run.includes(name)) return true;
-  }
-  return false;
+  return identifiers(expr).includes(name);
 }
 
 /** `r^2 = f(θ)` (lemniscates): drawn as r = ±√f. */

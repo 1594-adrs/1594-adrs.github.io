@@ -1,0 +1,48 @@
+.inputs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.stat:nth-child(-n + 2) dd {
+  font-size: clamp(1.9rem, 1.5rem + 1.8vw, 2.6rem);
+  line-height: 1.2;
+}
+.stat:nth-child(3) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 700px) {
+  .key {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .stat,
+  .stat:nth-child(3) {
+    grid-column: span 2;
+  }
+  .stat:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+tr.selected > * {
+  background: var(--color-bg-card);
+}
+tr.selected th {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.law-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 32px;
+  padding-left: 0.75rem;
+  cursor: pointer;
+}
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.result {
+  font-size: var(--font-size-sm);
+  margin-top: 0.75rem;
+}
+app-log-chart {
+  margin-top: 2rem;
+}
