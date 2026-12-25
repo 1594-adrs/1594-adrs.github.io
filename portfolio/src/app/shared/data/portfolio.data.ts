@@ -238,6 +238,6 @@ export const WEB_PROJECTS: WebProject[] = [
       'Estimate compute, optimal model size, loss, training time and cost of a language model from published scaling laws.',
     route: '/web-projects/flops-calculator',
     technologies: ['Angular', 'SVG', 'Scaling laws'],
-    iconName: 'terminal',
+    iconName: 'chart',
   },
 ];
