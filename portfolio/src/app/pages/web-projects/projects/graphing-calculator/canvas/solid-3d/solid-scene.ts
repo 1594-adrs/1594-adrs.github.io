@@ -273,6 +273,13 @@ export class SolidScene {
 
   /** Shows (or hides, when geometry is null) the representative slice in a highlight color. */
   updateSliceMesh(geometry: BufferGeometry | null, color: string): void {
+    if (this.sliceMesh && geometry) {
+      // Same mesh: a new material would recompile its shader on every sweep frame.
+      this.sliceMesh.geometry.dispose();
+      this.sliceMesh.geometry = geometry;
+      (this.sliceMesh.material as MeshPhongMaterial).color.set(color);
+      return;
+    }
     if (this.sliceMesh) {
       this.scene.remove(this.sliceMesh);
       this.sliceMesh.geometry.dispose();

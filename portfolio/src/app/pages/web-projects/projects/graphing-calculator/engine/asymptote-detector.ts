@@ -153,23 +153,31 @@ function detectVertical(
   steps: number = BASE_VERTICAL_STEPS,
 ): void {
   const dx = (xMax - xMin) / steps;
-  const ys = Array.from({ length: steps + 1 }, (_, i) => safeEval(fn, xMin + i * dx));
-  const mags = ys.filter((y): y is number => y !== null && y !== 0).map(Math.abs);
-  mags.sort((a, b) => a - b);
+  // Typed (NaN = undefined there): this runs for every curve on every slider tick.
+  const ys = new Float64Array(steps + 1);
+  const mags = new Float64Array(steps + 1);
+  let count = 0;
+  for (let i = 0; i <= steps; i++) {
+    const y = safeEval(fn, xMin + i * dx) ?? NaN;
+    ys[i] = y;
+    if (y === y && y !== 0) mags[count++] = Math.abs(y);
+  }
   // A pole stands far above the curve's typical size; 100 alone misses tan(x)/1000.
-  const jump = Math.min(100, 100 * (mags[mags.length >> 1] ?? 1));
+  // Sorted only when a sign change needs it.
+  let jump = NaN;
+  const isJump = (size: number): boolean => {
+    if (size > 100) return true;
+    if (jump !== jump) jump = Math.min(100, 100 * mags.subarray(0, count).sort()[count >> 1]);
+    return size > jump;
+  };
 
   for (let i = 1; i <= steps; i++) {
     const prevY = ys[i - 1];
     const y = ys[i];
     const crosses =
-      (prevY === null) !== (y === null) ||
-      (prevY !== null &&
-        y !== null &&
-        Math.sign(prevY) !== Math.sign(y) &&
-        Math.sign(prevY) !== 0 &&
-        Math.sign(y) !== 0 &&
-        (Math.abs(prevY) > jump || Math.abs(y) > jump));
+      Number.isNaN(prevY) !== Number.isNaN(y) ||
+      (((prevY < 0 && y > 0) || (prevY > 0 && y < 0)) &&
+        isJump(Math.max(Math.abs(prevY), Math.abs(y))));
     if (crosses) {
       // The bracket must be the sampled nodes: x - dx can round off a node sitting on the pole.
       const vx = binarySearchAsymptote(fn, xMin + (i - 1) * dx, xMin + i * dx, dx);

@@ -288,12 +288,119 @@ function computeContour(
   return chainSegments(out, (x, y) => viewport.worldToScreen(x, y, width, height));
 }
 
+/** Extra area computed around the view during a gesture, per side, as a fraction of the view. */
+const GESTURE_PAD = 0.25;
+const MAX_GESTURE_SCALE = 1.5;
+
+/** A drawing made for a larger view, reused while a pan/zoom stays inside it. */
+export interface GestureFrame {
+  view: Viewport;
+  width: number;
+  height: number;
+  pad: number;
+}
+
+/** The view to compute for a gesture frame. Padded only from the second view of the same curve on:
+ *  a slider drag brings a new curve every frame, so its padding would never be reused. */
+export function gestureFrame(
+  viewport: Viewport,
+  width: number,
+  height: number,
+  isRepeat: boolean,
+): GestureFrame {
+  const pad = isRepeat ? GESTURE_PAD : 0;
+  const px = pad * (viewport.xMax - viewport.xMin);
+  const py = pad * (viewport.yMax - viewport.yMin);
+  return {
+    view: new Viewport(
+      viewport.xMin - px,
+      viewport.xMax + px,
+      viewport.yMin - py,
+      viewport.yMax + py,
+    ),
+    width: width * (1 + 2 * pad),
+    height: height * (1 + 2 * pad),
+    pad,
+  };
+}
+
+/** Where `frame` lands on the current screen, or null when it no longer covers the view. */
+export function placeGestureFrame(
+  frame: GestureFrame,
+  viewport: Viewport,
+  width: number,
+  height: number,
+): { x: number; y: number; scale: number } | null {
+  const { view, pad } = frame;
+  const spanX = viewport.xMax - viewport.xMin;
+  const spanY = viewport.yMax - viewport.yMin;
+  const covers =
+    frame.width === width * (1 + 2 * pad) &&
+    frame.height === height * (1 + 2 * pad) &&
+    view.xMin <= viewport.xMin &&
+    view.xMax >= viewport.xMax &&
+    view.yMin <= viewport.yMin &&
+    view.yMax >= viewport.yMax;
+  if (!covers) return null;
+  const scale = ((view.xMax - view.xMin) / frame.width) * (width / spanX);
+  const scaleY = ((view.yMax - view.yMin) / frame.height) * (height / spanY);
+  if (scale > MAX_GESTURE_SCALE || Math.abs(scale - scaleY) > 1e-6 * scale) return null;
+  return {
+    x: ((view.xMin - viewport.xMin) / spanX) * width,
+    y: ((viewport.yMax - view.yMax) / spanY) * height,
+    scale,
+  };
+}
+
+const gestureCache = new WeakMap<object, GestureFrame & { path: Path2D }>();
+
+function strokeGestureContour(
+  ctx: CanvasRenderingContext2D,
+  viewport: Viewport,
+  fn: (x: number, y: number) => number,
+  width: number,
+  height: number,
+): void {
+  let entry = gestureCache.get(fn);
+  let place = entry && placeGestureFrame(entry, viewport, width, height);
+  if (!entry || !place) {
+    const frame = gestureFrame(viewport, width, height, !!entry);
+    const steps = (px: number) =>
+      Math.max(
+        MIN_STEPS,
+        Math.min(MAX_STEPS * (1 + 2 * frame.pad), Math.round(px / GESTURE_CELL_PX)),
+      );
+    const path = new Path2D();
+    tracePolylines(
+      path,
+      computeContour(
+        frame.view,
+        fn,
+        steps(frame.width),
+        steps(frame.height),
+        frame.width,
+        frame.height,
+        1,
+      ),
+    );
+    entry = { ...frame, path };
+    gestureCache.set(fn, entry);
+    place = { x: -frame.pad * width, y: -frame.pad * height, scale: 1 };
+  }
+  ctx.save();
+  ctx.translate(place.x, place.y);
+  ctx.scale(place.scale, place.scale);
+  ctx.lineWidth = 2 / place.scale;
+  ctx.stroke(entry.path);
+  ctx.restore();
+}
+
 /**
  * Draws the zero-contour of an implicit curve via marching squares. `coarse`
  * (true while a pan/zoom/touch gesture is in progress) trades grid resolution
- * for speed; the resulting contour is cached per (eval-fn identity, viewport,
- * size, coarseness) so an unrelated redraw — e.g. only the crosshair moving —
- * reuses it instead of re-running the sweep.
+ * for speed and reuses the contour while the view stays inside its padding; the
+ * idle contour is cached per (eval-fn identity, viewport, size) so an unrelated
+ * redraw — e.g. only the crosshair moving — doesn't re-run the sweep.
  */
 export function drawImplicitCurve(
   ctx: CanvasRenderingContext2D,
@@ -305,6 +412,14 @@ export function drawImplicitCurve(
   coarse = false,
 ): void {
   ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (coarse && typeof Path2D !== 'undefined') {
+    strokeGestureContour(ctx, viewport, fn, width, height);
+    return;
+  }
 
   const cellPx = coarse ? GESTURE_CELL_PX : IDLE_CELL_PX;
   const stepsX = Math.max(MIN_STEPS, Math.min(MAX_STEPS, Math.round(width / cellPx)));
@@ -322,10 +437,6 @@ export function drawImplicitCurve(
     entry = { key, points: computeContour(viewport, fn, stepsX, stepsY, width, height, sub) };
     contourCache.set(fn, entry);
   }
-
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
 
   // The Path2D is built once per cache entry, so a redraw that only moves the crosshair
   // strokes the existing path instead of re-issuing thousands of moveTo/lineTo calls.
