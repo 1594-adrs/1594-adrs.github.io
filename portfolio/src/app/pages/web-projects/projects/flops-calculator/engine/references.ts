@@ -9,7 +9,6 @@ export interface ReferenceRun {
   compute: number;
   computeKind: 'reported' | 'estimate';
   computeNote: string;
-  presetId?: string;
   source: string;
   url: string;
 }
@@ -23,7 +22,6 @@ export const REFERENCE_RUNS: readonly ReferenceRun[] = [
     compute: 3.14e23,
     computeKind: 'reported',
     computeNote: 'Table D.1; itself 6ND with attention ignored',
-    presetId: 'gpt3-175b',
     source: 'Brown et al. 2020',
     url: 'https://arxiv.org/abs/2005.14165',
   },
@@ -35,7 +33,6 @@ export const REFERENCE_RUNS: readonly ReferenceRun[] = [
     compute: 5.76e23,
     computeKind: 'reported',
     computeNote: 'Gopher’s budget under 6ND; 6.3e23 with the exact count (App. F)',
-    presetId: 'chinchilla-70b',
     source: 'Hoffmann et al. 2022',
     url: 'https://arxiv.org/abs/2203.15556',
   },
@@ -69,7 +66,6 @@ export const REFERENCE_RUNS: readonly ReferenceRun[] = [
     compute: 3.8e25,
     computeKind: 'reported',
     computeNote: 'Sec. 1; equals 6ND',
-    presetId: 'llama31-405b',
     source: 'Grattafiori et al. 2024',
     url: 'https://arxiv.org/abs/2407.21783',
   },
@@ -82,7 +78,6 @@ export const REFERENCE_RUNS: readonly ReferenceRun[] = [
     compute: 3.3e24,
     computeKind: 'estimate',
     computeNote: 'Not reported (2.788M H800 GPU-hours); 6ND with 37B active parameters',
-    presetId: 'deepseek-v3',
     source: 'DeepSeek-AI 2024',
     url: 'https://arxiv.org/abs/2412.19437',
   },
@@ -94,7 +89,6 @@ export const REFERENCE_RUNS: readonly ReferenceRun[] = [
     compute: 1.8e23,
     computeKind: 'estimate',
     computeNote: '6ND estimate published by the authors (Table 6)',
-    presetId: 'olmo2-7b',
     source: 'OLMo et al. 2025',
     url: 'https://arxiv.org/abs/2501.00656',
   },

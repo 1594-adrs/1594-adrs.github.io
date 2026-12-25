@@ -46,7 +46,8 @@ import { detectAsymptotes } from './engine/asymptote-detector';
 import { drawSolidRegion } from './canvas/solid-region-renderer';
 import { parse, lowercaseExponentWarning } from './engine/parser';
 import type { ExpressionNode } from './engine/parser';
-import { evalExpression, evaluate, compileExpression } from './engine/evaluator';
+import { assertKnownNames, evalExpression, compileExpression } from './engine/evaluator';
+import { polarSectorArea } from './engine/polar-area';
 import { integrateAdaptive } from './engine/quadrature';
 import { areaSingle } from './engine/calculus';
 import { findIntersections } from './engine/intersection-finder';
@@ -148,7 +149,7 @@ import type {
   MultiFunctionAreaConfig,
   CurveMode,
 } from './models/calculator.models';
-import { MAX_CURVE_ROWS, MAX_SLIDER_ROWS } from './models/calculator.models';
+import { MAX_CURVE_ROWS, MAX_ROWS, MAX_SLIDER_ROWS } from './models/calculator.models';
 
 /** Screen-px hit radius for snapping the pointer to a curve (trace mode). */
 const TRACE_SNAP_PX = 12;
@@ -326,6 +327,12 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   );
   protected readonly curveRowCount = computed(
     () => this.functions().length - this.sliderRowCount(),
+  );
+  protected readonly curvesFull = computed(
+    () => this.curveRowCount() >= MAX_CURVE_ROWS || this.functions().length >= MAX_ROWS,
+  );
+  protected readonly slidersFull = computed(
+    () => this.sliderRowCount() >= MAX_SLIDER_ROWS || this.functions().length >= MAX_ROWS,
   );
 
   activeIntegral = signal<{ fnIndex: number; a: number; b: number } | null>(null);
@@ -810,7 +817,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       if (expr?.ast && expr.visible && expr.mode === 'polar') {
         const r = this.polarRadius(expr as MathExpression & { ast: ExpressionNode }, au);
         const k = this.angleScale();
-        const result = integrateAdaptive((t) => (r(t) ** 2 / 2) * k, intg.a, intg.b);
+        const result = polarSectorArea((th) => r(th / k), intg.a * k, intg.b * k);
         const rows = describePolarArea(splitDomain(expr.raw).body, intg.a, intg.b, result);
         if (polarTracedTwice((th) => r(th / k), intg.a * k, intg.b * k)) {
           rows[0].notes = [...(rows[0].notes ?? []), POLAR_TWICE_NOTE];
@@ -1150,7 +1157,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     if (this.isBrowser) {
       cancelAnimationFrame(this.animFrameId);
     }
-    if (this.autosaveTimer !== null) this.saveNow();
+    this.saveNow();
     if (this.typingTimer !== null) clearTimeout(this.typingTimer);
     if (this.blurTimerId !== null) {
       clearTimeout(this.blurTimerId);
@@ -1175,7 +1182,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   addFunction(): void {
-    if (this.curveRowCount() >= MAX_CURVE_ROWS) return;
+    if (this.curvesFull()) return;
     const idx = this.functions().length;
     this.functions.update((fns) => [
       ...fns,
@@ -1199,7 +1206,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   tryExample(raw: string): void {
     let idx = this.functions().findIndex((f) => f.mode !== 'slider' && !f.raw.trim());
     if (idx < 0) {
-      if (this.curveRowCount() >= MAX_CURVE_ROWS) return;
+      if (this.curvesFull()) return;
       idx = this.functions().length;
       this.addFunction();
     }
@@ -1225,11 +1232,11 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.requestRender();
   }
 
-  /** Parses a single-expression body, then probes it once at sample values to surface
-   *  reference errors (e.g. a typo'd function name) that only throw at evaluation time. */
+  /** Parses a single-expression body and reports names the evaluator does not know (a typo'd
+   *  function), which would otherwise only throw at evaluation time. */
   private parseAndValidate(
     exprText: string,
-    sampleVars: Record<string, number>,
+    variables: readonly string[],
     values: ReadonlyMap<string, number>,
     cond: string | null = null,
   ): { ast: ExpressionNode | null; bodyAst?: ExpressionNode | null; error: string | null } {
@@ -1237,35 +1244,30 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     let ast: ExpressionNode;
     try {
       ast = substituteParams(parse(exprText), values);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return { ast: null, error: formatExpressionError(message, exprText) };
-    }
-    try {
-      evaluate(ast, sampleVars, this.angleUnit());
+      assertKnownNames(ast, variables);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return { ast: null, error: formatExpressionError(message, exprText) };
     }
     if (cond === null) return { ast, error: null };
-    const { condAst, error } = this.parseDomain(cond, sampleVars, values);
+    const { condAst, error } = this.parseDomain(cond, variables, values);
     if (!condAst) return { ast: null, error };
     return { ast: gateAst(condAst, ast), bodyAst: ast, error: null };
   }
 
   private parseDomain(
     cond: string,
-    sampleVars: Record<string, number>,
+    variables: readonly string[],
     values: ReadonlyMap<string, number>,
   ): { condAst: ExpressionNode | null; error: string | null } {
     try {
       const condAst = substituteParams(parse(cond), values);
-      evaluate(condAst, sampleVars, this.angleUnit());
+      assertKnownNames(condAst, variables);
       return { condAst, error: null };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const unknown = /^Unknown variable: '([^']+)'$/.exec(message)?.[1];
-      const vars = Object.keys(sampleVars).join(' and ');
+      const vars = variables.join(' and ');
       return {
         condAst: null,
         error:
@@ -1339,7 +1341,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     }
     // Polar / parametric: the domain is the parameter range, not a gate.
     const polar = row.mode === 'polar';
-    const parsed = this.parseDomain(cond, polar ? { x: 1, t: 1 } : { t: 1 }, values);
+    const parsed = this.parseDomain(cond, polar ? ['x', 't'] : ['t'], values);
     const domain = parsed.condAst && domainBounds(parsed.condAst, polar ? 'theta' : 't', {}, au);
     if (parsed.error) return { ...empty, error: parsed.error };
     if (!domain) return { ...empty, error: 'The domain must be an interval like {0 <= t <= pi}' };
@@ -1359,7 +1361,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     const effectiveRaw = mode === 'explicit' ? this.stripYEquals(raw) : raw;
     if (mode === 'explicit-y') {
       const rhs = raw.trim().replace(/^[xX]\s*=\s*/, '');
-      const { ast, bodyAst, error } = this.parseAndValidate(rhs, { y: 1 }, values, cond);
+      const { ast, bodyAst, error } = this.parseAndValidate(rhs, ['y'], values, cond);
       return {
         ...fn,
         raw,
@@ -1382,7 +1384,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         raw.length <= MAX_INEQUALITY_RAW &&
         top.match(/[<>]=?/g)!.length === 2
       ) {
-        const { ast, bodyAst, error } = this.parseAndValidate(raw, { x: 1, y: 1 }, values, cond);
+        const { ast, bodyAst, error } = this.parseAndValidate(raw, ['x', 'y'], values, cond);
         return {
           ...fn,
           raw,
@@ -1400,9 +1402,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const op = inequalityMatch[1] as '>' | '<' | '>=' | '<=';
         const rhs = raw.slice(inequalityMatch.index + op.length).trim();
         // A condition on y needs the 2D test below: this form is evaluated at y = 0.
-        const condUsesY = cond !== null && !!this.parseDomain(cond, { x: 1 }, values).error;
+        const condUsesY = cond !== null && !!this.parseDomain(cond, ['x'], values).error;
         if (/^y$/i.test(lhs) && !condUsesY) {
-          const { ast, bodyAst, error } = this.parseAndValidate(rhs, { x: 1 }, values, cond);
+          const { ast, bodyAst, error } = this.parseAndValidate(rhs, ['x'], values, cond);
           return {
             ...fn,
             raw,
@@ -1417,7 +1419,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         }
         const { ast, bodyAst, error } = this.parseAndValidate(
           `(${lhs})-(${rhs})`,
-          { x: 1, y: 1 },
+          ['x', 'y'],
           values,
           cond,
         );
@@ -1440,8 +1442,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         try {
           const lhs = substituteParams(parse(lhsText), values);
           const rhs = substituteParams(parse(rhsText), values);
-          evaluate(lhs, { x: 1, y: 1 }, this.angleUnit());
-          evaluate(rhs, { x: 1, y: 1 }, this.angleUnit());
+          assertKnownNames(lhs, ['x', 'y']);
+          assertKnownNames(rhs, ['x', 'y']);
           const equation = (left: ExpressionNode, right: ExpressionNode): ExpressionNode => ({
             type: 'BinaryOp',
             operator: '=',
@@ -1451,7 +1453,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
           const bodyAst = equation(lhs, rhs);
           let ast = bodyAst;
           if (cond !== null) {
-            const { condAst, error } = this.parseDomain(cond, { x: 1, y: 1 }, values);
+            const { condAst, error } = this.parseDomain(cond, ['x', 'y'], values);
             if (!condAst) throw new Error(error ?? '');
             ast = equation(gateAst(condAst, lhs), gateAst(condAst, rhs));
           }
@@ -1480,7 +1482,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
           };
         }
       }
-      const { ast, bodyAst, error } = this.parseAndValidate(raw, { x: 1, y: 1 }, values, cond);
+      const { ast, bodyAst, error } = this.parseAndValidate(raw, ['x', 'y'], values, cond);
       return {
         ...fn,
         raw,
@@ -1504,6 +1506,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         try {
           const paramX = substituteParams(parse(xExpr), values);
           const paramY = substituteParams(parse(yExpr), values);
+          assertKnownNames(paramX, ['t', 'x']);
+          assertKnownNames(paramY, ['t', 'x']);
           return {
             ...fn,
             raw,
@@ -1544,7 +1548,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       const rhs = raw.replace(squared ? POLAR_SQUARED : /^r\s*=\s*/i, '');
       const expr = squared ? `sqrt(${rhs})` : rhs;
       // `t` (what the θ key emits) is an alias of `x`: both bind the polar angle.
-      const { ast, error } = this.parseAndValidate(expr, { x: 1, t: 1 }, values);
+      const { ast, error } = this.parseAndValidate(expr, ['x', 't'], values);
       return {
         ...fn,
         raw,
@@ -1557,7 +1561,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         polarSquared: squared,
       };
     }
-    const { ast, bodyAst, error } = this.parseAndValidate(effectiveRaw, { x: 1 }, values, cond);
+    const { ast, bodyAst, error } = this.parseAndValidate(effectiveRaw, ['x'], values, cond);
     return {
       ...fn,
       raw,
@@ -1826,7 +1830,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         functionIndices: indices,
         a,
         b,
-        autoDetectIntersections: true,
         overlapMode: 'pairwise',
       });
     }
@@ -2433,7 +2436,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     this.pendingShareFragment = extractShareFragment(location.hash);
     if (!this.pendingShareFragment) return;
     this.history.checkpoint();
-    this.restoreFromShareLink();
+    if (this.restoreFromShareLink()) this.viewport.fitAspect(this.cssWidth, this.cssHeight);
   }
 
   private restoreAutosave(): boolean {
@@ -2561,7 +2564,6 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         functionIndices: tool.area.functionIndices,
         a: tool.area.a,
         b: tool.area.b,
-        autoDetectIntersections: true,
         overlapMode: tool.area.overlapMode,
       });
     } else if (tool.active === 'solid' && tool.solid) {
@@ -2752,7 +2754,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const n = remapIndex(i, op);
         return n === null ? [] : [n];
       });
-      return functionIndices.length < 2 ? null : { ...cfg, functionIndices };
+      return functionIndices.length < Math.min(2, cfg.functionIndices.length)
+        ? null
+        : { ...cfg, functionIndices };
     });
     this.tableOpenIndex.update((i) => (i === null ? null : remapIndex(i, op)));
     this.fnIssues.update((issues) => {
@@ -2812,7 +2816,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   }
 
   addConicToGraph(expression: string): void {
-    if (this.curveRowCount() >= MAX_CURVE_ROWS) return;
+    if (this.curvesFull()) return;
     const idx = this.functions().length;
     this.functions.update((fns) => [
       ...fns,

@@ -54,11 +54,6 @@ export function sqrtScaledLr(lr: number, fromBatch: number, toBatch: number): nu
   return lr * Math.sqrt(toBatch / fromBatch);
 }
 
-/** Goyal et al. 2017 (arXiv 1706.02677): with SGD, batch x k -> learning rate x k. */
-export function linearScaledLr(lr: number, fromBatch: number, toBatch: number): number {
-  return (lr * toBatch) / fromBatch;
-}
-
 export interface PublishedSchedule {
   model: string;
   params: number;

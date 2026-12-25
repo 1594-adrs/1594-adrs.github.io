@@ -242,16 +242,12 @@ export function allocate(spec: LawSpec, C: number): Allocation {
   return { N, D: C / (6 * N), C };
 }
 
-/** Budget whose optimal model has size N (or dataset size D): bisection in log C, valid because both grow with C. */
+/** Budget whose optimal model has size N (or dataset size D): both are a power of C in every law, so two points give it. */
 function solveBudget(spec: LawSpec, target: number, key: 'N' | 'D'): Allocation {
-  let lo = Math.log(1e6);
-  let hi = Math.log(1e40);
-  for (let i = 0; i < 200; i++) {
-    const mid = (lo + hi) / 2;
-    if (allocate(spec, Math.exp(mid))[key] < target) lo = mid;
-    else hi = mid;
-  }
-  return allocate(spec, Math.exp((lo + hi) / 2));
+  const from = allocate(spec, 1e20);
+  const to = allocate(spec, 1e25);
+  const exponent = Math.log(to[key] / from[key]) / Math.log(to.C / from.C);
+  return allocate(spec, from.C * Math.pow(target / from[key], 1 / exponent));
 }
 
 /** Tokens that make a model of N parameters compute-optimal. */

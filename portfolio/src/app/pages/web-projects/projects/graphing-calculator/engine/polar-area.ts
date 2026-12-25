@@ -10,7 +10,7 @@
  * R(φ): status 'unsupported' rather than a guess.
  */
 import { bisectSignChange } from './numeric-utils';
-import { integrateAdaptive, type QuadratureStatus } from './quadrature';
+import { integrateAdaptive, type QuadratureResult, type QuadratureStatus } from './quadrature';
 
 type Fn1 = (t: number) => number;
 
@@ -66,9 +66,14 @@ function radiusFn(r: Fn1, a: number, b: number): Fn1 {
   };
 }
 
+/** ½∫_a^b r² dt for one curve, angles in radians. */
+export function polarSectorArea(r: Fn1, a: number, b: number): QuadratureResult {
+  return integrateAdaptive((t) => safe(r, t) ** 2 / 2, a, b);
+}
+
 export function polarArea(curves: Fn1[], a: number, b: number): PolarAreaResult {
   if (curves.length === 1) {
-    const res = integrateAdaptive((t) => safe(curves[0], t) ** 2 / 2, a, b);
+    const res = polarSectorArea(curves[0], a, b);
     return { value: res.value, status: res.status, badPoint: res.badPoint };
   }
   // shortcut: 3+ curves would need a region picker; the dataset has at most two.

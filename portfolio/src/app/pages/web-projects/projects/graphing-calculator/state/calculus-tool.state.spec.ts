@@ -155,6 +155,15 @@ describe('CalculusToolState', () => {
     expect(state.newton()).toBeNull();
   });
 
+  it('says why Newton cannot run on a function without a symbolic derivative', () => {
+    fns.set([row('gamma(x)-2')]);
+    state.mode.set('newton');
+    state.newtonX0Text.set('3.5');
+    const v = state.newton()!;
+    expect(v.rows).toEqual([]);
+    expect(v.message).toBe("Newton's method needs f′(x), and d/dx of gamma() is not supported.");
+  });
+
   it('computes nothing while the tool is closed', () => {
     fns.set([row('x')]);
     state.open.set(false);

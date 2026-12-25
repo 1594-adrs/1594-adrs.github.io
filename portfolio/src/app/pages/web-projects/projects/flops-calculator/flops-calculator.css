@@ -183,6 +183,10 @@ app-learning-rate-section {
   content-visibility: visible;
 }
 
+app-budget-section {
+  display: block;
+}
+
 /* Tall enough for the last section to reach the top, so the index can mark it. */
 app-method-section {
   display: block;

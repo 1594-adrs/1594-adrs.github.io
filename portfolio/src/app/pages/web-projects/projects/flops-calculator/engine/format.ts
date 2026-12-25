@@ -81,9 +81,10 @@ export function percent(x: number, digits = 2): string {
   return Number.isFinite(x) ? `${round(x * 100, digits)}%` : '—';
 }
 
-/** Parses 3.8e25, 3.8E25, 405B, 15.6T, 1,000,000; null when not a positive finite number. */
+/** Parses 3.8e25, 3.8E25, 405B, 15.6T, 1,000,000; null when not a positive finite number. A comma only groups thousands: 15,6T is rejected. */
 export function parseQuantity(text: string): number | null {
-  const t = text.trim().replace(/[,_\s]/g, '');
+  let t = text.trim().replace(/[_\s]/g, '');
+  if (/^\d{1,3}(,\d{3})+(?![\d,])/.test(t)) t = t.replaceAll(',', '');
   const m = /^([0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?)([kKmMbBtT]?)$/.exec(t);
   if (!m) return null;
   const mult: Record<string, number> = { '': 1, k: 1e3, m: 1e6, b: 1e9, t: 1e12 };

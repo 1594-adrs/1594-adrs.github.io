@@ -267,11 +267,8 @@ function drawRadiusLabels(ctx: CanvasRenderingContext2D, segments: RadiusSegment
   ctx.restore();
 }
 
-function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
-  for (const p of pieces) {
-    if (t >= p.a - 1e-9 && t <= p.b + 1e-9) return p;
-  }
-  return pieces.length > 0 ? pieces[pieces.length - 1] : null;
+export function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
+  return pieces.find((p) => t >= p.a - 1e-9 && t <= p.b + 1e-9) ?? null;
 }
 
 function drawStripAt(

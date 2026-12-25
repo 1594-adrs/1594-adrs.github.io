@@ -29,6 +29,7 @@ import { estimateRun, RUN_DEFAULTS } from '../engine/run';
 import { allocationBand, lossBand } from '../engine/uncertainty';
 import { defaultState } from './defaults';
 import { CalculatorState } from './flops-state.model';
+import { LimitedKey, LIMITS, readField, toField } from './limits';
 
 export interface LawRow {
   id: LawId;
@@ -46,6 +47,16 @@ export class FlopsState {
 
   patch(p: Partial<CalculatorState>): void {
     this.state.update((s) => ({ ...s, ...p }));
+  }
+
+  readonly limits = LIMITS;
+
+  field(key: LimitedKey, scale = 1): number {
+    return toField(this.state()[key], scale);
+  }
+
+  commitField(key: LimitedKey, field: HTMLInputElement, scale = 1): void {
+    this.patch({ [key]: readField(field, this.state()[key], LIMITS[key], scale) });
   }
 
   reset(): void {

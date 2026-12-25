@@ -19,7 +19,6 @@ import { FlopsState } from '../state/flops-state';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LogChart, QuantityInput],
   templateUrl: './learning-rate-section.html',
-  styleUrls: ['../flops-shared.css'],
 })
 export class LearningRateSection {
   readonly fs = inject(FlopsState);
@@ -53,21 +52,21 @@ export class LearningRateSection {
         value: sci(deepseekPeakLr(nonEmbeddingC), 3),
         kind: 'fit',
         detail: '0.3118 · C^−0.125, fitted on 10¹⁷–2·10¹⁹ FLOP with their data and schedule',
-        out: nonEmbeddingC > 2e19 * 10,
+        out: nonEmbeddingC < 1e17 || nonEmbeddingC > 2e19,
       },
       {
         label: 'DeepSeek LLM batch size',
         value: count(deepseekBatchTokens(nonEmbeddingC)) + ' tokens',
         kind: 'fit',
         detail: '0.292 · C^0.3271, same fit',
-        out: nonEmbeddingC > 2e19 * 10,
+        out: nonEmbeddingC < 1e17 || nonEmbeddingC > 2e19,
       },
       {
         label: 'Porian et al. peak learning rate',
         value: sci(porianPeakLr(plan.N), 3),
         kind: 'fit',
         detail: '3.7 · N^−0.36, swept from 5M to 220M parameters with AdamW',
-        out: plan.N > 2.2e9,
+        out: plan.N < 5e6 || plan.N > 2.2e8,
       },
       {
         label: 'Square-root rule if the batch doubles',

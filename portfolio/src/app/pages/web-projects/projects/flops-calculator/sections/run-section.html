@@ -23,8 +23,8 @@
       label="Devices"
       [value]="fs.state().devices"
       [integer]="true"
-      [min]="1"
-      [max]="1e7"
+      [min]="fs.limits.devices[0]"
+      [max]="fs.limits.devices[1]"
       (valueChange)="fs.patch({ devices: $event })"
     />
     <label class="field">
@@ -32,11 +32,11 @@
       <input
         class="num"
         type="number"
-        min="1"
-        max="100"
+        [min]="fs.limits.mfu[0] * 100"
+        [max]="fs.limits.mfu[1] * 100"
         step="1"
-        [value]="fs.state().mfu * 100"
-        (change)="fs.patch({ mfu: $any($event.target).value / 100 })"
+        [value]="fs.field('mfu', 100)"
+        (change)="fs.commitField('mfu', $any($event.target), 100)"
       />
     </label>
     <label class="field">
@@ -118,10 +118,11 @@
         <input
           class="num"
           type="number"
-          min="0"
+          [min]="fs.limits.price[0]"
+          [max]="fs.limits.price[1]"
           step="0.01"
-          [value]="fs.state().price"
-          (change)="fs.patch({ price: +$any($event.target).value })"
+          [value]="fs.field('price')"
+          (change)="fs.commitField('price', $any($event.target))"
         />
       </label>
       <label class="field">
@@ -129,11 +130,11 @@
         <input
           class="num"
           type="number"
-          min="1"
-          max="5"
+          [min]="fs.limits.nodeFactor[0]"
+          [max]="fs.limits.nodeFactor[1]"
           step="0.01"
-          [value]="fs.state().nodeFactor"
-          (change)="fs.patch({ nodeFactor: +$any($event.target).value })"
+          [value]="fs.field('nodeFactor')"
+          (change)="fs.commitField('nodeFactor', $any($event.target))"
         />
       </label>
       <label class="field">
@@ -141,11 +142,11 @@
         <input
           class="num"
           type="number"
-          min="1"
-          max="5"
+          [min]="fs.limits.pue[0]"
+          [max]="fs.limits.pue[1]"
           step="0.01"
-          [value]="fs.state().pue"
-          (change)="fs.patch({ pue: +$any($event.target).value })"
+          [value]="fs.field('pue')"
+          (change)="fs.commitField('pue', $any($event.target))"
         />
       </label>
       <label class="field">
@@ -153,11 +154,11 @@
         <input
           class="num"
           type="number"
-          min="0"
-          max="2000"
+          [min]="fs.limits.carbon[0]"
+          [max]="fs.limits.carbon[1]"
           step="1"
-          [value]="fs.state().carbon"
-          (change)="fs.patch({ carbon: +$any($event.target).value })"
+          [value]="fs.field('carbon')"
+          (change)="fs.commitField('carbon', $any($event.target))"
         />
       </label>
     </div>

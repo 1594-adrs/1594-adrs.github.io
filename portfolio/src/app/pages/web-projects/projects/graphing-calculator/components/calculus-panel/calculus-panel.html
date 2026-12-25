@@ -464,7 +464,7 @@
             }
           </div>
 
-          @if (!state.newtonBlocked() && state.newton(); as run) {
+          @if (!state.newtonBlocked() && state.newton()?.rows?.length && state.newton(); as run) {
             <div class="table-scroll" tabindex="0" role="region" aria-label="Newton iterates">
               <table class="iter-table">
                 <caption class="sr-only">
