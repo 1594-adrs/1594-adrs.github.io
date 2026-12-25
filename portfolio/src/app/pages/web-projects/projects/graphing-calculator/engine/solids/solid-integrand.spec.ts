@@ -237,6 +237,36 @@ describe('sliceArea', () => {
     const s = 2 * Math.sqrt(1 - t * t);
     expect(area(t)).toBeCloseTo(expectedFromWidth(s), 10);
   });
+
+  it('finds the piece of t without scanning them all', () => {
+    const n = 2048;
+    let reads = 0;
+    const pieces = new Proxy(
+      Array.from({ length: n }, (_, i) => ({ a: i, b: i + 1, upperIndex: 0, lowerIndex: null })),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      },
+    );
+    const area = sliceArea(
+      {
+        method: 'disk-washer',
+        variable: 'x',
+        curves: [curve((x) => x)],
+        a: 0,
+        b: n,
+        axis: { orientation: 'horizontal', value: 0 },
+      },
+      pieces,
+    );
+    for (const t of [0.5, n / 2 + 0.5, n - 0.5]) {
+      reads = 0;
+      expect(area(t) / (Math.PI * t * t)).toBeCloseTo(1, 12);
+      expect(reads).toBeLessThan(30);
+    }
+  });
 });
 
 describe('shell sliceArea sign (H1)', () => {
