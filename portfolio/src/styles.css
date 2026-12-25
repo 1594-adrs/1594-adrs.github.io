@@ -8,11 +8,16 @@
 
 html,
 body {
-  overflow-x: hidden;
   background: var(--color-bg-dark);
   margin: 0;
 }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
+  /* clip, not hidden: hidden makes <body> a scroll container and disables position: sticky. */
+  overflow-x: clip;
   min-height: 100vh;
 }
