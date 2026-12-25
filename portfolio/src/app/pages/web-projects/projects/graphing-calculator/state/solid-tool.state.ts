@@ -278,7 +278,8 @@ export class SolidToolState implements OnDestroy {
   sweepArea = computed<number | null>(() => {
     const result = this.result();
     const t = this.sweepT();
-    if (!result || t === null) return null;
+    const spec = this.resultSpec();
+    if (!result || !spec || t === null || t < spec.a - 1e-9 || t > spec.b + 1e-9) return null;
     const v = result.sliceArea(t);
     return Number.isFinite(v) ? v : null;
   });

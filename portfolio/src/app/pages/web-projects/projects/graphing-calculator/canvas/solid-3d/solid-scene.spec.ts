@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BoxGeometry, Color, Vector3, type Scene, type WebGLRenderer } from 'three';
+import { BoxGeometry, Color, Vector3, type Mesh, type Scene, type WebGLRenderer } from 'three';
 
 // jsdom has no WebGL: inject a recording fake renderer; every other three.js class stays real.
 const fake = { instances: [] as FakeRenderer[] };
@@ -62,6 +62,24 @@ describe('SolidScene.dispose', () => {
     scene.dispose();
     expect(pieceSpy).toHaveBeenCalledTimes(1);
     expect(sliceSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the slice mesh and its material while the sweep moves', () => {
+    const scene = new SolidScene(canvas, createFake);
+    const inner = scene as unknown as { sliceMesh: Mesh | null };
+    const first = new BoxGeometry();
+    const disposed = vi.spyOn(first, 'dispose');
+    scene.updateSliceMesh(first, '#ffcc00');
+    const { sliceMesh } = inner;
+    const material = sliceMesh?.material;
+    const second = new BoxGeometry();
+    scene.updateSliceMesh(second, '#ffcc00');
+    expect(inner.sliceMesh).toBe(sliceMesh);
+    expect(inner.sliceMesh?.material).toBe(material);
+    expect(inner.sliceMesh?.geometry).toBe(second);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    scene.updateSliceMesh(null, '#ffcc00');
+    expect(inner.sliceMesh).toBeNull();
   });
 
   it('is idempotent and stops rendering afterwards', () => {

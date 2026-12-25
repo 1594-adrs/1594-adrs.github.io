@@ -170,6 +170,13 @@ describe('findIntersections wave-1 (H2, H26)', () => {
     expect(r.map((p) => p.x)).toEqual([expect.closeTo(1, 9), expect.closeTo(1.001, 9)]);
   });
 
+  it('crossings of different pairs stay apart when close in x, or at the same x with another y', () => {
+    const r = findIntersections([() => 0, (x) => x, (x) => x - 0.15], -10, 10);
+    expect(r.map((p) => p.x)).toEqual([expect.closeTo(0, 9), expect.closeTo(0.15, 9)]);
+    const s = findIntersections([(x) => x, (x) => -x, (x) => 5 + x, (x) => 5 - 2 * x], -1, 1.3);
+    expect(s.map((p) => p.y).sort()).toEqual([expect.closeTo(0, 9), expect.closeTo(5, 9)]);
+  });
+
   it('three curves through one point share a single intersection', () => {
     const r = findIntersections([(x) => x, (x) => 2 * x, (x) => -x], -1, 1.3);
     expect(r.length).toBe(1);

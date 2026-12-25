@@ -239,6 +239,23 @@ export const ARCHITECTURE_PRESETS: readonly ArchitecturePreset[] = [
   },
 ];
 
+/** `a` with `patch` applied and every dependent value kept consistent with it. */
+export function editArchitecture(a: Architecture, patch: Partial<Architecture>): Architecture {
+  const next: Architecture = { ...a, ...patch };
+  next.kvHeads = Math.min(next.kvHeads, next.heads);
+  if (next.moe) {
+    next.moe = { ...next.moe, denseLayers: Math.min(next.moe.denseLayers, next.layers) };
+  }
+  if (a.extraParams) {
+    next.extraParams = (a.extraParams * next.context * next.dModel) / (a.context * a.dModel);
+  }
+  if (a.extraParamsPerLayer) {
+    const projection = (x: Architecture) => x.dModel * x.heads * x.headDim;
+    next.extraParamsPerLayer = (a.extraParamsPerLayer * projection(next)) / projection(a);
+  }
+  return next;
+}
+
 export function getPreset(id: string): ArchitecturePreset | undefined {
   return ARCHITECTURE_PRESETS.find((p) => p.id === id);
 }
@@ -435,18 +452,16 @@ export interface TrainingMemory {
   total: number;
 }
 
-/** Mixed-precision Adam (Rajbhandari et al. 2019): 2 + 2 + 12 bytes per parameter, all on one replica.
- *  ZeRO-3 over n devices divides weights, gradients and optimizer state by n. */
+/** Mixed-precision Adam (Rajbhandari et al. 2019): 2 + 2 + 12 bytes per parameter, all on one replica. */
 export function trainingMemory(
   a: Architecture,
   microBatch: number,
   recompute: Recompute,
-  shards = 1,
 ): TrainingMemory {
   const N = countParams(a).total;
-  const weights = (2 * N) / shards;
-  const gradients = (2 * N) / shards;
-  const optimizer = (12 * N) / shards;
+  const weights = 2 * N;
+  const gradients = 2 * N;
+  const optimizer = 12 * N;
   const activations = activationBytes(a, microBatch, recompute);
   return {
     weights,

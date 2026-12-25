@@ -3,6 +3,7 @@ import { ChartBand, ChartRegion, ChartSeries } from '../chart/chart.model';
 import { LogChart } from '../chart/log-chart';
 import { SERIES_COLORS } from '../chart/palette';
 import { logSpace } from '../chart/scale';
+import { QuantityInput } from '../components/quantity-input';
 import { sci } from '../engine/format';
 import { allocate, coefficientsOf, getLaw, hasLoss, LAWS, loss } from '../engine/laws';
 import { allocationBand, lossBand } from '../engine/uncertainty';
@@ -30,9 +31,9 @@ const COEFFICIENT_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-loss-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LogChart],
+  imports: [LogChart, QuantityInput],
   templateUrl: './loss-section.html',
-  styleUrls: ['../flops-shared.css', './loss-section.css'],
+  styleUrl: './loss-section.css',
 })
 export class LossSection {
   readonly fs = inject(FlopsState);
@@ -99,7 +100,6 @@ export class LossSection {
 
   readonly bands = computed<ChartBand[]>(() => {
     if (!this.fs.hasBand()) return [];
-    const plan = this.fs.plan();
     return [
       {
         id: 'band',
@@ -110,8 +110,8 @@ export class LossSection {
             this.axis() === 'compute'
               ? allocationBand(x).loss
               : this.axis() === 'params'
-                ? lossBand(x, plan.D)
-                : lossBand(plan.N, x);
+                ? lossBand(x, this.fs.plan().D)
+                : lossBand(this.fs.plan().N, x);
           return { x, low: b.low, high: b.high };
         }),
       },
@@ -157,9 +157,4 @@ export class LossSection {
       changed: current[k] !== original[k],
     }));
   });
-
-  setCoefficient(key: string, raw: string): void {
-    const v = Number(raw);
-    if (Number.isFinite(v) && v > 0) this.fs.setOverride(this.fs.state().lawId, key, v);
-  }
 }

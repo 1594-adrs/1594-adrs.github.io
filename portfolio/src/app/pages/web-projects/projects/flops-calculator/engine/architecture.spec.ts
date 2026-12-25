@@ -4,6 +4,7 @@ import {
   Architecture,
   countParams,
   decodeBound,
+  editArchitecture,
   getPreset,
   inferenceFlops,
   kvBytesPerToken,
@@ -34,6 +35,25 @@ describe('parameter counts against published totals', () => {
     near(countParams(arch('deepseek-v3')).total, 6.71e11, 0.01);
     near(countParams(arch('deepseek-v3')).active, 3.7e10, 0.03);
     near(countParams(arch('gpt-oss-120b')).total, 116829156672, 0.005);
+  });
+});
+
+describe('editing a preset', () => {
+  it('keeps dense layers and key-value heads within the new sizes', () => {
+    const a = editArchitecture(arch('deepseek-v3'), { layers: 2, heads: 1 });
+    expect(a.moe!.denseLayers).toBe(2);
+    expect(a.kvHeads).toBe(1);
+    const p = countParams(a);
+    expect(p.active).toBeGreaterThan(0);
+    expect(p.total).toBeGreaterThanOrEqual(p.active);
+    expect(arch('deepseek-v3').moe!.denseLayers).toBe(3);
+  });
+
+  it('scales the position parameters of GPT-3 and Chinchilla with the sizes they come from', () => {
+    expect(editArchitecture(arch('gpt3-175b'), { context: 4096 }).extraParams).toBe(4096 * 12288);
+    expect(editArchitecture(arch('gpt3-175b'), { vocab: 1000 }).extraParams).toBe(2048 * 12288);
+    const c = editArchitecture(arch('chinchilla-70b'), { dModel: 4096, heads: 32 });
+    expect(c.extraParamsPerLayer).toBe(4096 * 32 * 128);
   });
 });
 
@@ -88,8 +108,6 @@ describe('memory', () => {
     const a: Architecture = { ...arch('llama2-7b') };
     const m = trainingMemory(a, 1, 'full');
     near(m.weights + m.gradients + m.optimizer, 16 * countParams(a).total, 1e-12);
-    const sharded = trainingMemory(a, 1, 'full', 64);
-    near(sharded.optimizer, m.optimizer / 64, 1e-12);
   });
 
   it('selective recomputation saves about 70% of GPT-3 activations (Korthikanti et al.)', () => {

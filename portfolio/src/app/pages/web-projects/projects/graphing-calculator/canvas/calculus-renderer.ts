@@ -1,11 +1,8 @@
 import type { SeriesView, TaylorView } from '../state/calculus-f8-view';
 import { tryEval } from './utils';
 import { Viewport } from './viewport';
-import { DARK_PALETTE, canvasPalette } from './palette';
+import { canvasPalette } from './palette';
 
-export const COLOR_SEQ_TERM = DARK_PALETTE.seqTerm;
-export const COLOR_SEQ_PARTIAL = DARK_PALETTE.seqPartial;
-export const COLOR_SEQ_SUM = DARK_PALETTE.seqSum;
 /** Most sequence points drawn per series. */
 const SEQ_MAX_POINTS = 500;
 /** Screen px between samples of the Taylor polynomial. */

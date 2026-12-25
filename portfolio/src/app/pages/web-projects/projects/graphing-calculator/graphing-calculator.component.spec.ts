@@ -157,6 +157,56 @@ describe('GraphingCalculatorComponent', () => {
     expect(comp.paramSliders.addSlider('z')).toBe(false);
   });
 
+  it('keeps every row in the autosave when a slider is edited into an 11th curve', () => {
+    const first = TestBed.createComponent(GraphingCalculatorComponent);
+    first.detectChanges();
+    const comp = first.componentInstance;
+    comp.paramSliders.addSlider('a');
+    while (comp.functions().length < 11) comp.addFunction();
+    comp.updateExpression(1, 'x^2');
+    expect(comp.functions().filter((f) => f.mode !== 'slider')).toHaveLength(11);
+    comp.addFunction();
+    expect(comp.functions()).toHaveLength(11);
+    first.destroy();
+    const again = TestBed.createComponent(GraphingCalculatorComponent);
+    again.detectChanges();
+    expect(again.componentInstance.functions()).toHaveLength(11);
+    expect(again.componentInstance.functions()[1].raw).toBe('x^2');
+  });
+
+  it('flags unknown names in the branch of an if that is not evaluated, and in parametric rows', () => {
+    const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance;
+    const error = (raw: string) => {
+      comp.updateExpression(0, raw);
+      return comp.functions()[0].error;
+    };
+    for (const raw of [
+      'if(x>0, x, foo(x))',
+      'if(x>0, x, y)',
+      '(cos(t), foo(t))',
+      '(t, y)',
+      'x^2 + if(x>0, y, foo(y)) = 4',
+      'x^2 {if(x>0, 1, foo(x)) > 0}',
+    ]) {
+      expect(error(raw), raw).toBeTruthy();
+      comp.evalPoint.set('-1');
+      expect(() => comp.evalResults(), raw).not.toThrow();
+    }
+    expect(error('if(x>0, x, -x)')).toBeNull();
+    expect(error('(cos(t), sin(t))')).toBeNull();
+  });
+
+  it('moving a row keeps an area selection of one curve open; removing that row closes it', () => {
+    const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance;
+    comp.addFunction();
+    comp.addFunction();
+    comp.activeMultiArea.set({ functionIndices: [0], a: 0, b: 1, overlapMode: 'pairwise' });
+    comp.moveFunctionDown(0);
+    expect(comp.activeMultiArea()?.functionIndices).toEqual([1]);
+    comp.removeFunction(1);
+    expect(comp.activeMultiArea()).toBeNull();
+  });
+
   it('assigns palette colours 6-10 to new rows', () => {
     const comp = TestBed.createComponent(GraphingCalculatorComponent).componentInstance;
     for (let i = 0; i < 9; i++) comp.addFunction();
@@ -1159,6 +1209,29 @@ describe('GraphingCalculatorComponent', () => {
       comp.paramSliders.flush();
       saveNow(comp);
       expect(savedRaw()).toBe('cos(2x)');
+    });
+
+    it('a link pasted while open is fitted to the canvas like the initial one', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      const { viewport } = fixture.componentInstance;
+      window.location.hash = buildShareHash({
+        ...stateWith('x^3'),
+        viewport: { xMin: -2, xMax: 2, yMin: -50, yMax: 50 },
+      } as never);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      expect(fixture.componentInstance.functions()[0].raw).toBe('x^3');
+      const unitX = 300 / (viewport.xMax - viewport.xMin);
+      const unitY = 150 / (viewport.yMax - viewport.yMin);
+      expect(unitX).toBeCloseTo(unitY, 6);
+    });
+
+    it('saves an angle-unit change on leaving the page', () => {
+      const fixture = TestBed.createComponent(GraphingCalculatorComponent);
+      fixture.detectChanges();
+      fixture.componentInstance.angleUnit.set('deg');
+      fixture.destroy();
+      expect(parseShareState(localStorage.getItem(AUTOSAVE_KEY)!)?.angle).toBe('deg');
     });
 
     it('an invalid link keeps the autosave', () => {

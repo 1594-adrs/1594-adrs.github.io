@@ -32,7 +32,7 @@ let nextId = 0;
       (keydown.enter)="commit()"
     />
     <span class="q-hint" [id]="id + '-hint'" [class.q-error]="error()">
-      {{ error() ?? hint() ?? readable() }}
+      {{ error() ?? readable() }}
     </span>
   `,
   styles: `
@@ -83,7 +83,7 @@ export class QuantityInput {
   readonly unit = input('');
   readonly integer = input(false);
   readonly allowZero = input(false);
-  readonly hint = input<string | null>(null);
+  readonly digits = input(6);
   readonly valueChange = output<number>();
 
   readonly id = `q-${nextId++}`;
@@ -99,18 +99,25 @@ export class QuantityInput {
     return `${text} ${this.unit()}`.trim();
   });
 
+  private readonly shown = computed(() =>
+    String(Number(this.value().toPrecision(this.digits()))).replace('e+', 'e'),
+  );
+
   constructor() {
     effect(() => {
-      const v = this.value();
-      this.text.set(
-        v === 0 && this.allowZero() ? '0' : String(Number(v.toPrecision(6))).replace('e+', 'e'),
-      );
+      this.value();
+      this.text.set(this.shown());
       this.error.set(null);
     });
   }
 
   commit(): void {
     const raw = this.text().trim();
+    // The shown text is rounded: committing it untouched would change the value.
+    if (raw === this.shown()) {
+      this.error.set(null);
+      return;
+    }
     if (this.allowZero() && (raw === '' || raw === '0')) {
       this.error.set(null);
       this.valueChange.emit(0);

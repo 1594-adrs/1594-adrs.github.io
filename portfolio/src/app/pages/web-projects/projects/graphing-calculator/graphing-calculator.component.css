@@ -269,6 +269,8 @@
   position: relative;
   flex: 1;
   overflow-y: auto;
+  /* Results grow while a slider moves: without the gutter the scrollbar resizes every row. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-hover) transparent;
 }

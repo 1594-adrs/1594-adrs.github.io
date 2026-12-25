@@ -176,6 +176,7 @@ function approximateRational(
  * denominator has no real root, so it's NaN (matching Math.pow's default).
  */
 function signedRealPow(base: number, exponent: number): number {
+  if (exponent === 2) return base * base;
   if (Number.isInteger(exponent)) return Math.pow(base, exponent);
   // cbrt is exact where Math.pow(64, 1/3) is 3.99…96; zero stays on pow so 0^(-1/3) is +Infinity.
   const thirds = exponent * 3;
@@ -267,6 +268,43 @@ const TWO_ARG_FUNCTIONS: Record<string, (a: number, b: number) => number> = {
 };
 
 const MAX_EVAL_STEPS = 10000;
+
+/** Throws on the first name `evaluate` would not know, in any branch: `if` evaluates only one. */
+export function assertKnownNames(ast: ExpressionNode, variables: readonly string[]): void {
+  const walk = (node: ExpressionNode): void => {
+    switch (node.type) {
+      case 'NumberLiteral':
+        return;
+      case 'Variable':
+        if (variables.includes(node.name) || Object.hasOwn(CONSTANTS, node.name)) return;
+        throw new Error(`Unknown variable: '${node.name}'`);
+      case 'BinaryOp':
+        walk(node.left);
+        walk(node.right);
+        return;
+      case 'UnaryOp':
+        return walk(node.operand);
+      case 'FunctionCall':
+      case 'PoweredFunctionCall':
+        if (!Object.hasOwn(FUNCTIONS, node.name)) {
+          throw new Error(`Unknown function: '${node.name}'`);
+        }
+        walk(node.arg);
+        if (node.type === 'PoweredFunctionCall') walk(node.power);
+        return;
+      case 'FunctionCallMultiArg':
+        if (
+          node.name !== 'if' &&
+          !Object.hasOwn(MULTI_ARG_FUNCTIONS, node.name) &&
+          !Object.hasOwn(TWO_ARG_FUNCTIONS, node.name)
+        ) {
+          throw new Error(`Unknown function: '${node.name}'`);
+        }
+        node.args.forEach(walk);
+    }
+  };
+  walk(ast);
+}
 
 export function evaluate(
   ast: ExpressionNode,

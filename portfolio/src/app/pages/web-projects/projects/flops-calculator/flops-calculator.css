@@ -160,6 +160,33 @@ h1 {
   padding-bottom: 3rem;
 }
 
+/* Off-screen sections skip layout and paint; the inset keeps the full-width phone charts unclipped. */
+app-loss-section,
+app-architecture-section,
+app-run-section,
+app-learning-rate-section {
+  display: block;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1000px;
+}
+app-architecture-section {
+  contain-intrinsic-block-size: auto 3000px;
+}
+app-run-section,
+app-learning-rate-section {
+  contain-intrinsic-block-size: auto 1500px;
+}
+
+.jumping > * {
+  content-visibility: visible;
+}
+
+app-budget-section {
+  display: block;
+}
+
 /* Tall enough for the last section to reach the top, so the index can mark it. */
 app-method-section {
   display: block;

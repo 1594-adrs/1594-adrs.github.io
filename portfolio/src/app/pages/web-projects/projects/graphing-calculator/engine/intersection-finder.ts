@@ -17,7 +17,7 @@ export function findIntersections(
   b: number,
   steps = 200,
 ): IntersectionPoint[] {
-  const h = (b - a) / steps;
+  const sameX = 1e-6 * Math.abs(b - a);
   const intersections: IntersectionPoint[] = [];
 
   for (let fi = 0; fi < functions.length; fi++) {
@@ -38,7 +38,10 @@ export function findIntersections(
         const y = safeEval(fnI, x);
         if (y === null) continue;
         const existing = intersections.find(
-          (q, k) => k < earlier && Math.abs(q.x - x) < Math.abs(h) * 2,
+          (q, k) =>
+            k < earlier &&
+            Math.abs(q.x - x) <= sameX &&
+            Math.abs(q.y - y) <= 1e-3 * Math.max(1, Math.abs(y)),
         );
         if (existing) {
           if (!existing.functionIndices.includes(fi)) existing.functionIndices.push(fi);

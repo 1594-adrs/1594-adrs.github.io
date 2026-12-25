@@ -218,6 +218,10 @@ describe('drawImplicitCurve (real renderer)', () => {
       moveTo: vi.fn(),
       lineTo: vi.fn(),
       stroke: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
     };
   }
   const draw = (
@@ -278,6 +282,49 @@ describe('drawImplicitCurve (real renderer)', () => {
     const coarseEvals = coarseFn.mock.calls.length;
     draw(ctx, vp, coarseFn, false);
     expect(coarseFn.mock.calls.length).toBeGreaterThan(coarseEvals * 2);
+  });
+
+  it('reuses the gesture contour while a pan or zoom stays inside its padding', () => {
+    const points: number[][] = [];
+    class FakePath2D {
+      moveTo(x: number, y: number) {
+        points.push([x, y]);
+      }
+      lineTo(x: number, y: number) {
+        points.push([x, y]);
+      }
+    }
+    vi.stubGlobal('Path2D', FakePath2D);
+    const fn = vi.fn((x: number, y: number) => x * x + y * y - 4);
+    const vp = new Viewport(-10, 10, -7.5, 7.5);
+    const ctx = makeCtx();
+    const maxError = () => {
+      const [tx, ty] = ctx.translate.mock.lastCall!;
+      const [k] = ctx.scale.mock.lastCall!;
+      return Math.max(
+        ...points.map(([x, y]) => {
+          const [wx, wy] = vp.screenToWorld(tx + x * k, ty + y * k, 400, 300);
+          return Math.abs(Math.hypot(wx, wy) - 2);
+        }),
+      );
+    };
+    draw(ctx, vp, fn, true);
+    vp.pan(5, 5, 400, 300);
+    points.length = 0;
+    draw(ctx, vp, fn, true);
+    const evals = fn.mock.calls.length;
+    expect(maxError()).toBeLessThan(0.02);
+
+    vp.pan(30, -20, 400, 300);
+    draw(ctx, vp, fn, true);
+    vp.zoom(1.2, 100, 200, 400, 300);
+    draw(ctx, vp, fn, true);
+    expect(fn.mock.calls.length).toBe(evals);
+    expect(maxError()).toBeLessThan(0.02);
+
+    vp.pan(300, 0, 400, 300);
+    draw(ctx, vp, fn, true);
+    expect(fn.mock.calls.length).toBeGreaterThan(evals);
   });
 
   it('draws nothing where the function is NaN (a {cond} domain gate)', () => {

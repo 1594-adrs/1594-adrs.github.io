@@ -14,6 +14,13 @@ describe('chart scales', () => {
     expect(linearTicks(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
   });
 
+  it('ticks end for huge, infinite or zero limits', () => {
+    expect(linearTicks(1e16 - 0.2, 1e16 + 4).length).toBeLessThan(12);
+    expect(linearTicks(0, Infinity)).toEqual([]);
+    expect(logTicks(1, Infinity)).toEqual([]);
+    expect(logTicks(0, 1)).toEqual([]);
+  });
+
   it('extent pads and ignores bad values', () => {
     const [a, b] = extent([1e20, NaN, 1e22, -1], true, 0);
     expect(a).toBe(1e20);

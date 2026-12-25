@@ -22,6 +22,7 @@ export function makeScale(min: number, max: number, r0: number, r1: number, log:
 export function logTicks(min: number, max: number, maxTicks = 8): number[] {
   const lo = Math.ceil(Math.log10(min) - 1e-9);
   const hi = Math.floor(Math.log10(max) + 1e-9);
+  if (!Number.isFinite(hi - lo)) return [];
   const step = Math.max(1, Math.ceil((hi - lo + 1) / maxTicks));
   const out: number[] = [];
   for (let e = lo; e <= hi; e += step) out.push(Math.pow(10, e));
@@ -30,13 +31,16 @@ export function logTicks(min: number, max: number, maxTicks = 8): number[] {
 
 export function linearTicks(min: number, max: number, target = 5): number[] {
   const raw = (max - min) / target;
+  if (!Number.isFinite(raw)) return [];
   if (!(raw > 0)) return [min];
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
-  const out: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step)
-    out.push(Number(v.toPrecision(12)));
-  return out;
+  // Counted, not `v += step`: at 1e16 a small step rounds away and the loop never ends.
+  const first = Math.ceil(min / step);
+  const count = Math.min(2 * target, Math.floor(max / step + 1e-9) - first) + 1;
+  return Array.from({ length: Math.max(0, count) }, (_, i) =>
+    Number(((first + i) * step).toPrecision(12)),
+  );
 }
 
 /** Domain covering all finite values, padded; log domains are padded in decades. */

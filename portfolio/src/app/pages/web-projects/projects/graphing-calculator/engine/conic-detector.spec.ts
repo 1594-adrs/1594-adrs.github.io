@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from './parser';
 import { detectConic, detectConicDomain } from './conic-detector';
+import { substituteParams } from './params';
 import type { ExpressionNode } from './parser';
 
 function parseEquation(expr: string): ExpressionNode {
@@ -338,6 +339,13 @@ describe('conic-detector', () => {
         expect(detectConic(parseEquation(eq))).toBeNull();
       },
     );
+
+    it('detects conics with negative slider values', () => {
+      const values = new Map([['a', -2]]);
+      const at = (raw: string) => detectConic(substituteParams(parseEquation(raw), values));
+      expect(at('x^2+a*y^2=16')?.type).toBe('hyperbola');
+      expect(at('(x-a)^2+y^2=9')?.center).toEqual({ x: -2, y: 0 });
+    });
 
     it('still detects y^2=4x, a shifted hyperbola and x^2+y^2=4x', () => {
       const p = detectConic(parseEquation('y^2=4x'));
