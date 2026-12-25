@@ -59,17 +59,12 @@
     </p>
     <div class="fields coefs">
       @for (c of coefficients(); track c.key) {
-        <label class="field">
-          {{ c.label }}{{ c.changed ? ' (published ' + sci(c.original, 5) + ')' : '' }}
-          <input
-            class="num"
-            type="number"
-            step="any"
-            min="0"
-            [value]="c.value"
-            (change)="setCoefficient(c.key, $any($event.target).value)"
-          />
-        </label>
+        <app-quantity-input
+          [label]="c.label + (c.changed ? ' (published ' + sci(c.original, 5) + ')' : '')"
+          [value]="c.value"
+          [digits]="10"
+          (valueChange)="fs.setOverride(fs.state().lawId, c.key, $event)"
+        />
       }
     </div>
     <button

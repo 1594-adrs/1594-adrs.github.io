@@ -29,8 +29,8 @@
         <app-quantity-input
           label="Training compute (FLOP)"
           [value]="fs.state().compute"
-          [min]="1e10"
-          [max]="1e35"
+          [min]="fs.limits.compute[0]"
+          [max]="fs.limits.compute[1]"
           unit="FLOP"
           (valueChange)="fs.patch({ compute: $event })"
         />
@@ -39,8 +39,8 @@
         <app-quantity-input
           label="Parameters N"
           [value]="fs.state().params"
-          [min]="1e3"
-          [max]="1e16"
+          [min]="fs.limits.params[0]"
+          [max]="fs.limits.params[1]"
           unit="parameters"
           (valueChange)="fs.patch({ params: $event })"
         />
@@ -49,8 +49,8 @@
         <app-quantity-input
           label="Training tokens D"
           [value]="fs.state().tokens"
-          [min]="1e3"
-          [max]="1e18"
+          [min]="fs.limits.tokens[0]"
+          [max]="fs.limits.tokens[1]"
           unit="tokens"
           (valueChange)="fs.patch({ tokens: $event })"
         />
@@ -59,16 +59,16 @@
         <app-quantity-input
           label="Parameters N"
           [value]="fs.state().params"
-          [min]="1e3"
-          [max]="1e16"
+          [min]="fs.limits.params[0]"
+          [max]="fs.limits.params[1]"
           unit="parameters"
           (valueChange)="fs.patch({ params: $event })"
         />
         <app-quantity-input
           label="Training tokens D"
           [value]="fs.state().tokens"
-          [min]="1e3"
-          [max]="1e18"
+          [min]="fs.limits.tokens[0]"
+          [max]="fs.limits.tokens[1]"
           unit="tokens"
           (valueChange)="fs.patch({ tokens: $event })"
         />
@@ -226,8 +226,8 @@
         label="Tokens the model will serve in its lifetime (0 = ignore)"
         [value]="fs.state().inferenceTokens"
         [allowZero]="true"
-        [min]="1"
-        [max]="1e20"
+        [min]="fs.limits.inferenceTokens[0]"
+        [max]="fs.limits.inferenceTokens[1]"
         (valueChange)="fs.patch({ inferenceTokens: $event })"
       />
       @if (fs.inferenceOptimum(); as r) {
@@ -251,8 +251,8 @@
         label="Unique tokens available (0 = unlimited)"
         [value]="fs.state().uniqueTokens"
         [allowZero]="true"
-        [min]="1"
-        [max]="1e20"
+        [min]="fs.limits.uniqueTokens[0]"
+        [max]="fs.limits.uniqueTokens[1]"
         (valueChange)="fs.patch({ uniqueTokens: $event })"
       />
       @if (fs.dataConstraint(); as r) {

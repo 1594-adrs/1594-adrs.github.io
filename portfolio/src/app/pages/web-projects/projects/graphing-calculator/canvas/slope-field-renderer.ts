@@ -1,13 +1,8 @@
 import { solveIvp } from '../engine/ode';
 import type { OdeView } from '../state/calculus-f8-view';
 import { Viewport } from './viewport';
-import { DARK_PALETTE, canvasPalette } from './palette';
+import { canvasPalette } from './palette';
 
-// Canvas 2D cannot read CSS variables. The solution is ink (--color-text), not a palette colour,
-// so it never reads as a y = f(x) row (f1 defaults to #00ff88); the target is a ring on the canvas
-// background (--color-canvas-bg), the start a filled dot.
-export const COLOR_SLOPE_FIELD = DARK_PALETTE.slopeField;
-export const COLOR_ODE_SOLUTION = DARK_PALETTE.ink;
 /** Screen px between slope-field nodes, and the half length of each segment. */
 const GRID_PX = 24;
 const SEG_HALF_PX = 8;

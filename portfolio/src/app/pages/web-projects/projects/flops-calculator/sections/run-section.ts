@@ -30,7 +30,7 @@ const THRESHOLD_LABELS: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QuantityInput],
   templateUrl: './run-section.html',
-  styleUrls: ['../flops-shared.css', './run-section.css'],
+  styleUrl: './run-section.css',
 })
 export class RunSection {
   readonly fs = inject(FlopsState);

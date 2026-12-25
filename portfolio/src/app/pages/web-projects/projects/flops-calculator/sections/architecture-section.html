@@ -36,10 +36,11 @@
           <input
             class="num"
             type="number"
-            min="1"
+            [min]="limits[f.key][0]"
+            [max]="limits[f.key][1]"
             step="1"
             [value]="fs.state().arch[f.key]"
-            (change)="setField(f.key, $any($event.target).value)"
+            (change)="setField(f.key, $any($event.target))"
           />
         </label>
       }
@@ -171,24 +172,24 @@
       label="Prompt tokens"
       [value]="fs.state().prompt"
       [integer]="true"
-      [min]="1"
-      [max]="1e8"
+      [min]="fs.limits.prompt[0]"
+      [max]="fs.limits.prompt[1]"
       (valueChange)="fs.patch({ prompt: $event })"
     />
     <app-quantity-input
       label="Generated tokens"
       [value]="fs.state().generated"
       [integer]="true"
-      [min]="1"
-      [max]="1e8"
+      [min]="fs.limits.generated[0]"
+      [max]="fs.limits.generated[1]"
       (valueChange)="fs.patch({ generated: $event })"
     />
     <app-quantity-input
       label="Concurrent sequences (batch)"
       [value]="fs.state().batch"
       [integer]="true"
-      [min]="1"
-      [max]="1e5"
+      [min]="fs.limits.batch[0]"
+      [max]="fs.limits.batch[1]"
       (valueChange)="fs.patch({ batch: $event })"
     />
     <label class="field">
@@ -309,8 +310,8 @@
       label="Micro-batch (sequences)"
       [value]="fs.state().microBatch"
       [integer]="true"
-      [min]="1"
-      [max]="1e4"
+      [min]="fs.limits.microBatch[0]"
+      [max]="fs.limits.microBatch[1]"
       (valueChange)="fs.patch({ microBatch: $event })"
     />
   </div>

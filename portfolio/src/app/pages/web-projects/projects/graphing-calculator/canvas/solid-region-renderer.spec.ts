@@ -3,6 +3,7 @@ import { Viewport } from './viewport';
 import {
   boundaryColor,
   drawSolidRegion,
+  findPiece,
   washerRadii,
   washerRadiusLayout,
 } from './solid-region-renderer';
@@ -12,13 +13,6 @@ import type { SolidSpec, SolidPiece, AxisLine } from '../engine/solids/solid.typ
 // Helper functions extracted from solid-region-renderer.ts
 function baselineFor(spec: SolidSpec): number {
   return spec.method === 'disk-washer' ? (spec.axis?.value ?? 0) : 0;
-}
-
-function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
-  for (const p of pieces) {
-    if (t >= p.a - 1e-9 && t <= p.b + 1e-9) return p;
-  }
-  return pieces.length > 0 ? pieces[pieces.length - 1] : null;
 }
 
 interface MockContext {
@@ -217,12 +211,12 @@ describe('findPiece', () => {
     expect(findPiece(pieces, 1)).toEqual(pieces[0]);
   });
 
-  it('should return last piece for t beyond range', () => {
+  it('should return null for t beyond range, so no strip is drawn there', () => {
     const pieces: SolidPiece[] = [
       { a: 0, b: 1, upperIndex: 0, lowerIndex: null },
       { a: 1, b: 2, upperIndex: 1, lowerIndex: null },
     ];
-    expect(findPiece(pieces, 3)).toEqual(pieces[1]);
+    expect(findPiece(pieces, 3)).toBeNull();
   });
 
   it('should return null for empty pieces array', () => {

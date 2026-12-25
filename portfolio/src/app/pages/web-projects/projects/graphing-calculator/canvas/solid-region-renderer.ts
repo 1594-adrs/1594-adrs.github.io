@@ -57,7 +57,9 @@ function tracePiece(
   height: number,
   mirror: Mirror = (t, v) => [t, v],
 ): boolean {
-  const n = Math.max(20, Math.min(400, Math.round(Math.abs(piece.b - piece.a) * 40)));
+  const [ax, ay] = toScreen(viewport, spec.variable, piece.a, 0, width, height);
+  const [bx, by] = toScreen(viewport, spec.variable, piece.b, 0, width, height);
+  const n = Math.max(20, Math.min(4000, Math.round(Math.hypot(bx - ax, by - ay))));
   const h = (piece.b - piece.a) / n;
 
   ctx.beginPath();
@@ -265,11 +267,8 @@ function drawRadiusLabels(ctx: CanvasRenderingContext2D, segments: RadiusSegment
   ctx.restore();
 }
 
-function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
-  for (const p of pieces) {
-    if (t >= p.a - 1e-9 && t <= p.b + 1e-9) return p;
-  }
-  return pieces.length > 0 ? pieces[pieces.length - 1] : null;
+export function findPiece(pieces: SolidPiece[], t: number): SolidPiece | null {
+  return pieces.find((p) => t >= p.a - 1e-9 && t <= p.b + 1e-9) ?? null;
 }
 
 function drawStripAt(

@@ -1,12 +1,12 @@
 import { Injectable, Signal, computed, signal } from '@angular/core';
 import { compileExpression } from '../engine/evaluator';
 import { computeLimit, type LimitResult } from '../engine/limit';
-import { newton, type NewtonStatus } from '../engine/differential';
+import { newton, type NewtonResult, type NewtonStatus } from '../engine/differential';
 import { parseLimitText } from '../engine/parse-limit';
 import type { MathExpression } from '../models/calculator.models';
 import { formatValue } from '../utils/format-value';
 import { remapIndex } from '../engine/row-index';
-import { dependsOn } from '../engine/symbolic-diff';
+import { dependsOn, DifferentiationError } from '../engine/symbolic-diff';
 import {
   buildOdeView,
   buildSeriesView,
@@ -302,7 +302,20 @@ export class CalculusToolState {
     const x0 = this.newtonX0().value;
     const steps = this.steps();
     if (!c || !ast || x0 === null || steps.invalid) return null;
-    const r = newton(ast, x0, steps.value);
+    let r: NewtonResult;
+    try {
+      r = newton(ast, x0, steps.value);
+    } catch (e) {
+      if (!(e instanceof DifferentiationError)) throw e;
+      return {
+        fnIndex: c.index,
+        color: c.color,
+        status: 'undefined',
+        rows: [],
+        value: NaN,
+        message: `Newton's method needs f′(x), and ${e.message}.`,
+      };
+    }
     const compiled = compileExpression(ast, 'rad');
     const rows = r.iterates.map((x, n) => {
       let fx: number;

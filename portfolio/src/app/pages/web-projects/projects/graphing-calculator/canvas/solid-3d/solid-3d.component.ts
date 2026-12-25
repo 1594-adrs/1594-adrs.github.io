@@ -88,7 +88,6 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
   canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('threeCanvas');
 
   color = input('#00ff88');
-  visible = input(false);
   /** Fraction (0..1) of the canvas height covered at the bottom by the mobile sheet. */
   bottomInset = input(0);
   palette = input<ScenePalette>(DARK_PALETTE.scene);
