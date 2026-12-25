@@ -59,11 +59,12 @@ export class BudgetSection {
     }),
   );
 
+  private readonly epochEdited = computed(
+    () => Object.keys(this.fs.state().overrides.epoch2024 ?? {}).length > 0,
+  );
+
   readonly chartBands = computed<ChartBand[]>(() => {
-    if (
-      !this.fs.state().overrides.epoch2024 ||
-      Object.keys(this.fs.state().overrides.epoch2024 ?? {}).length === 0
-    ) {
+    if (!this.epochEdited()) {
       return [
         {
           id: 'epoch-band',

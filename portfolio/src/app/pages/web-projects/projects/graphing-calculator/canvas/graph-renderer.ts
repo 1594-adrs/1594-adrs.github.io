@@ -1,8 +1,13 @@
 import { Viewport } from './viewport';
-import { tryEval, findAxisCrossings } from './utils';
+import { tryEval } from './utils';
 import { drawLabelBlock } from './calculus-renderer';
 import { canvasPalette } from './palette';
-import { drawImplicitCurve } from './implicit-renderer';
+import {
+  drawImplicitCurve,
+  gestureFrame,
+  placeGestureFrame,
+  type GestureFrame,
+} from './implicit-renderer';
 import { detectAsymptotes } from '../engine/asymptote-detector';
 import type { Asymptote } from '../engine/asymptote-detector';
 import type { ExpressionNode } from '../engine/parser';
@@ -349,75 +354,38 @@ export function drawAreaBetween(
   height: number,
 ): void {
   [a, b] = clampToViewportX(viewport, a, b);
-  const steps = Math.min(MAX_FILL_STEPS, Math.max(200, Math.abs(b - a) * 20));
-  const subIntervals: Array<{ start: number; end: number; topIsUpper: boolean }> = [];
-  const crossPoints = findAxisCrossings(
-    (x) => tryEval(fUpper, x) - tryEval(fLower, x),
-    a,
-    b,
-    0,
-    steps,
-  );
+  const [pxA] = viewport.worldToScreen(a, 0, width, height);
+  const [pxB] = viewport.worldToScreen(b, 0, width, height);
+  const steps = Math.ceil(Math.min(MAX_FILL_STEPS, Math.max(50, Math.abs(pxB - pxA) * 2)));
+  const step = (b - a) / steps;
 
-  const boundaries = [a, ...crossPoints, b];
-  for (let i = 0; i < boundaries.length - 1; i++) {
-    const ia = boundaries[i];
-    const ib = boundaries[i + 1];
-    const mid = (ia + ib) / 2;
-    const yU = tryEval(fUpper, mid);
-    const yL = tryEval(fLower, mid);
-    if (isNaN(yU) || isNaN(yL)) continue;
-    subIntervals.push({ start: ia, end: ib, topIsUpper: yU >= yL });
-  }
-
+  // Where the curves cross, the outline winds the other way and the nonzero rule still fills it.
   ctx.fillStyle = color + '25';
-
-  for (const interval of subIntervals) {
-    const { start, end, topIsUpper } = interval;
-    const intervalSteps = Math.min(
-      MAX_FILL_STEPS,
-      Math.max(50, Math.ceil(Math.abs(end - start) * 20)),
-    );
-    const ih = (end - start) / intervalSteps;
-
-    ctx.beginPath();
-    let drawing = false;
-    for (let i = 0; i <= intervalSteps; i++) {
-      const x = start + i * ih;
-      const y = topIsUpper ? tryEval(fUpper, x) : tryEval(fLower, x);
-      if (isNaN(y)) {
-        if (drawing) {
-          const prevX = start + (i - 1) * ih;
-          const prevY = topIsUpper ? tryEval(fUpper, prevX) : tryEval(fLower, prevX);
-          if (!isNaN(prevY)) {
-            const [sx, sy] = viewport.worldToScreen(prevX, prevY, width, height);
-            ctx.lineTo(sx, sy);
-          }
-          drawing = false;
-        }
-        continue;
-      }
-      const [sx, sy] = viewport.worldToScreen(x, y, width, height);
-      if (!drawing) {
-        ctx.moveTo(sx, sy);
-        drawing = true;
-      } else ctx.lineTo(sx, sy);
-    }
-    for (let i = intervalSteps; i >= 0; i--) {
-      const x = start + i * ih;
-      const y = topIsUpper ? tryEval(fLower, x) : tryEval(fUpper, x);
-      if (isNaN(y)) continue;
-      const [sx, sy] = viewport.worldToScreen(x, y, width, height);
-      if (!drawing) {
-        ctx.moveTo(sx, sy);
-        drawing = true;
-      } else ctx.lineTo(sx, sy);
-    }
-    if (drawing) {
+  let lower: Array<[number, number]> = [];
+  const close = () => {
+    for (let i = lower.length - 1; i >= 0; i--) ctx.lineTo(lower[i][0], lower[i][1]);
+    if (lower.length > 0) {
       ctx.closePath();
       ctx.fill();
     }
+    lower = [];
+  };
+  for (let i = 0; i <= steps; i++) {
+    const x = a + i * step;
+    const yU = tryEval(fUpper, x);
+    const yL = tryEval(fLower, x);
+    if (isNaN(yU) || isNaN(yL)) {
+      close();
+      continue;
+    }
+    const [sx, sy] = viewport.worldToScreen(x, yU, width, height);
+    if (lower.length === 0) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+    } else ctx.lineTo(sx, sy);
+    lower.push(viewport.worldToScreen(x, yL, width, height));
   }
+  close();
 
   ctx.save();
   ctx.beginPath();
@@ -438,24 +406,6 @@ export function drawAreaBetween(
   ctx.lineTo(sbx, height);
   ctx.stroke();
   ctx.setLineDash([]);
-
-  for (const cp of crossPoints) {
-    const [cpx] = viewport.worldToScreen(cp, 0, width, height);
-    ctx.strokeStyle = color + '40';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(cpx, 0);
-    ctx.lineTo(cpx, height);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    const [, cpy] = viewport.worldToScreen(cp, tryEval(fUpper, cp), width, height);
-    ctx.arc(cpx, cpy, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
   ctx.restore();
 }
@@ -517,9 +467,11 @@ export function drawParametric(
   color: string,
   width: number,
   height: number,
+  /** Radians per unit of t: in degrees 360 units are one turn, not 57. */
+  unit = 1,
 ): void {
   setStroke(ctx, color);
-  const steps = Math.min(10000, Math.max(500, Math.abs(tMax - tMin) * 50));
+  const steps = Math.min(10000, Math.max(500, Math.abs(tMax - tMin) * unit * 50));
   const point = (t: number): Pt =>
     viewport.worldToScreen(evalOrNaN(fnX, t), evalOrNaN(fnY, t), width, height);
   traceCurve(ctx, point, tMin, tMax, steps, width, height, true);
@@ -620,6 +572,7 @@ const INEQUALITY_CELL_PX_COARSE = 6;
 interface InequalityCacheEntry {
   key: string;
   canvas: HTMLCanvasElement;
+  frame: GestureFrame;
 }
 
 // Keyed on the eval fn's identity: a shaded region is filled once into a small
@@ -641,13 +594,16 @@ export function drawImplicitInequality(
 ): void {
   if (width <= 0 || height <= 0) return;
   const cellPx = coarse ? INEQUALITY_CELL_PX_COARSE : INEQUALITY_CELL_PX;
-  const cols = Math.max(1, Math.round(width / cellPx));
-  const rows = Math.max(1, Math.round(height / cellPx));
   // Exact bounds: a rounded key would reuse a stale fill after a sub-rounding pan at deep zoom.
-  const key = `${viewport.xMin}:${viewport.xMax}:${viewport.yMin}:${viewport.yMax}:${cols}:${rows}:${comparison}:${color}`;
+  const bounds = `${viewport.xMin}:${viewport.xMax}:${viewport.yMin}:${viewport.yMax}:${width}:${height}`;
+  const key = `${coarse ? 'gesture' : bounds}:${comparison}:${color}`;
 
   let entry = inequalityCache.get(fn);
-  if (!entry || entry.key !== key) {
+  let place = entry?.key === key ? placeGestureFrame(entry.frame, viewport, width, height) : null;
+  if (!entry || !place) {
+    const frame = gestureFrame(viewport, width, height, coarse && entry?.key === key);
+    const cols = Math.max(1, Math.round(frame.width / cellPx));
+    const rows = Math.max(1, Math.round(frame.height / cellPx));
     const small = document.createElement('canvas');
     small.width = cols;
     small.height = rows;
@@ -660,11 +616,11 @@ export function drawImplicitInequality(
     const check = inequalityCheck(comparison);
 
     for (let row = 0; row < rows; row++) {
-      const py = ((row + 0.5) / rows) * height;
+      const py = ((row + 0.5) / rows) * frame.height;
       const base = row * cols;
       for (let col = 0; col < cols; col++) {
-        const px = ((col + 0.5) / cols) * width;
-        const [wx, wy] = viewport.screenToWorld(px, py, width, height);
+        const px = ((col + 0.5) / cols) * frame.width;
+        const [wx, wy] = frame.view.screenToWorld(px, py, frame.width, frame.height);
         let val: number;
         try {
           val = fn(wx, wy);
@@ -681,13 +637,20 @@ export function drawImplicitInequality(
     }
 
     sctx.putImageData(img, 0, 0);
-    entry = { key, canvas: small };
+    entry = { key, canvas: small, frame };
     inequalityCache.set(fn, entry);
+    place = { x: -frame.pad * width, y: -frame.pad * height, scale: 1 };
   }
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(entry.canvas, 0, 0, width, height);
+  ctx.drawImage(
+    entry.canvas,
+    place.x,
+    place.y,
+    entry.frame.width * place.scale,
+    entry.frame.height * place.scale,
+  );
   if (comparison === '<' || comparison === '>') ctx.setLineDash(STRICT_DASH);
   drawImplicitCurve(ctx, viewport, fn, color, width, height, coarse);
   ctx.restore();

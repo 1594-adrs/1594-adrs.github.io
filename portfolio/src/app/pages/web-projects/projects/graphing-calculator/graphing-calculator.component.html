@@ -328,7 +328,7 @@
           @if (paramSliders.sliders()[$index]; as spec) {
             <app-param-slider
               [spec]="spec"
-              (valueChange)="paramSliders.setSliderValue($index, $event)"
+              (valueChange)="onSliderDrag($index, $event)"
               (boundsChange)="paramSliders.setSliderBounds($index, $event)"
             />
           }
