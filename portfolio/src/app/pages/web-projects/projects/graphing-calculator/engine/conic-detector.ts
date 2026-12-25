@@ -154,30 +154,19 @@ function analyzeProduct(node: ExpressionNode): Coefficients | null {
     return { x2: 0, y2: 0, xy: 1, x: 0, y: 0, constant: 0 };
   }
 
-  if (l.type === 'NumberLiteral') {
-    const inner = extractCoeffs(r);
-    return {
-      x2: l.value * inner.x2,
-      y2: l.value * inner.y2,
-      xy: l.value * inner.xy,
-      x: l.value * inner.x,
-      y: l.value * inner.y,
-      constant: l.value * inner.constant,
-    };
-  }
-  if (r.type === 'NumberLiteral') {
-    const inner = extractCoeffs(l);
-    return {
-      x2: r.value * inner.x2,
-      y2: r.value * inner.y2,
-      xy: r.value * inner.xy,
-      x: r.value * inner.x,
-      y: r.value * inner.y,
-      constant: r.value * inner.constant,
-    };
-  }
-
-  return null;
+  // Not only literals: a negative slider value is substituted as -(2).
+  const left = evaluateConstantExpr(l);
+  const factor = left ?? evaluateConstantExpr(r);
+  if (factor === null) return null;
+  const inner = extractCoeffs(left === null ? l : r);
+  return {
+    x2: factor * inner.x2,
+    y2: factor * inner.y2,
+    xy: factor * inner.xy,
+    x: factor * inner.x,
+    y: factor * inner.y,
+    constant: factor * inner.constant,
+  };
 }
 
 function analyzeQuotient(node: ExpressionNode): Coefficients | null {
@@ -263,11 +252,12 @@ function analyzePower(node: ExpressionNode): Coefficients | null {
   if (
     node.left.type === 'BinaryOp' &&
     (node.left.operator === '+' || node.left.operator === '-') &&
-    node.left.left.type === 'Variable' &&
-    node.left.right.type === 'NumberLiteral'
+    node.left.left.type === 'Variable'
   ) {
     const varName = node.left.left.name;
-    const c = node.left.right.value;
+    const right = node.left.right;
+    const c = right.type === 'BinaryOp' ? null : evaluateConstantExpr(right);
+    if (c === null) return null;
     const sign = node.left.operator === '+' ? 1 : -1;
     const linearCoeff = 2 * sign * c;
     const constCoeff = c * c;
