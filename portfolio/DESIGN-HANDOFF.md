@@ -16,7 +16,7 @@ este documento describe el estado resultante y lo que un cambio futuro no debe r
 
 ## Pendiente (fuera del encargo visual)
 
-- **Paso 6 del tour.** El texto dice que conviene «a smaller model trained longer», pero con 10T tokens servidos el resultado en pantalla es 448B y 13,7T: mayor y con menos datos que el plan (405B, 15,6T), y solo un 0,56 % menos de cómputo. Hay que revisar el ejemplo o el texto.
+- El texto del paso 6 del tour cita cifras calculadas (619B, 10,2T, 466B, 14T, 3,6 %): si cambian los coeficientes de Epoch, hay que actualizarlo.
 - El PNG exportado no lleva leyenda.
 - La recarga en caliente de `ng serve` puede dejar el índice sin sección activa; recargar la página lo arregla.
 
