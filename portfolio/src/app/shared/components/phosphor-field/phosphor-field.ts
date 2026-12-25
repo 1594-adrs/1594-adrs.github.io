@@ -151,9 +151,9 @@ export class PhosphorField {
   /** Per-cell random threshold (0..1) that drives the dissolve between themes. */
   private cellHash = new Float32Array(0);
   private lastBaseRenderAt = 0;
-  /** Flat [col, row, rampIndex, ...] lists, one per theme × alpha level (reused between renders). */
+  /** Flat [key, rampIndex, ...] lists, one per theme × alpha level (reused between renders). */
   private baseBuckets: number[][] = BASE_STYLES.map(() => []);
-  /** Flat [key, heat, ...] lists, one per theme × lit alpha level. */
+  /** Same shape, one per theme × lit alpha level. */
   private litBuckets: number[][] = LIT_STYLES.map(() => []);
 
   private noiseTime = 0;
@@ -339,24 +339,62 @@ export class PhosphorField {
     for (const bucket of buckets) bucket.length = 0;
     for (let row = 0; row < this.rows; row++) {
       for (let col = 0; col < this.cols; col++) {
-        const themeIndex = this.themeIndexForCell(row * this.cols + col);
+        const key = row * this.cols + col;
+        const themeIndex = this.themeIndexForCell(key);
         const theme = THEMES[themeIndex];
         const value = clamp01(theme.sample(col, row, this.noiseTime));
         const rampIndex = Math.min(theme.ramp.length - 1, Math.floor(value * theme.ramp.length));
         if (theme.ramp[rampIndex] === ' ') continue;
         const level = Math.min(BASE_ALPHA_LEVELS - 1, Math.floor(value * BASE_ALPHA_LEVELS));
-        buckets[themeIndex * BASE_ALPHA_LEVELS + level].push(col, row, rampIndex);
+        buckets[themeIndex * BASE_ALPHA_LEVELS + level].push(key, rampIndex);
       }
     }
 
     ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+    this.drawBuckets(ctx, buckets, BASE_STYLES, (index) => {
+      return THEMES[Math.floor(index / BASE_ALPHA_LEVELS)].ramp;
+    });
+  }
+
+  /** Draws each run of cells on a row with one fillText: a call per cell dominated the frame. */
+  private drawBuckets(
+    ctx: CanvasRenderingContext2D,
+    buckets: number[][],
+    styles: string[],
+    rampOf: (index: number) => string,
+  ): void {
+    const canSpace = 'letterSpacing' in ctx;
+    // Measured per draw: the web font may replace the fallback at any time.
+    if (canSpace) {
+      ctx.letterSpacing = '0px';
+      ctx.letterSpacing = `${CELL_SIZE - ctx.measureText('0').width}px`;
+    }
     buckets.forEach((cells, index) => {
       if (cells.length === 0) return;
-      const theme = THEMES[Math.floor(index / BASE_ALPHA_LEVELS)];
-      ctx.fillStyle = BASE_STYLES[index];
-      for (let i = 0; i < cells.length; i += 3) {
-        ctx.fillText(theme.ramp[cells[i + 2]], cells[i] * CELL_SIZE, cells[i + 1] * CELL_SIZE);
+      const ramp = rampOf(index);
+      ctx.fillStyle = styles[index];
+      let run = '';
+      let start = 0;
+      let rowEnd = 0;
+      const flush = () =>
+        ctx.fillText(
+          run,
+          (start % this.cols) * CELL_SIZE,
+          Math.floor(start / this.cols) * CELL_SIZE,
+        );
+      for (let i = 0; i < cells.length; i += 2) {
+        const key = cells[i];
+        const gap = key - start - run.length;
+        if (run && canSpace && gap >= 0 && key < rowEnd) {
+          run += ' '.repeat(gap) + ramp[cells[i + 1]];
+          continue;
+        }
+        if (run) flush();
+        run = ramp[cells[i + 1]];
+        start = key;
+        rowEnd = key - (key % this.cols) + this.cols;
       }
+      flush();
     });
   }
 
@@ -504,22 +542,13 @@ export class PhosphorField {
     for (const [key, value] of this.heat) {
       const themeIndex = this.themeIndexForCell(key);
       const level = Math.min(LIT_ALPHA_LEVELS - 1, Math.floor(value * LIT_ALPHA_LEVELS));
-      buckets[themeIndex * LIT_ALPHA_LEVELS + level].push(key, value);
+      const ramp = LIT_RAMPS[themeIndex];
+      const rampIndex = Math.min(ramp.length - 1, Math.floor(value * ramp.length));
+      buckets[themeIndex * LIT_ALPHA_LEVELS + level].push(key, rampIndex);
     }
 
-    buckets.forEach((cells, index) => {
-      if (cells.length === 0) return;
-      const ramp = LIT_RAMPS[Math.floor(index / LIT_ALPHA_LEVELS)];
-      ctx.fillStyle = LIT_STYLES[index];
-      for (let i = 0; i < cells.length; i += 2) {
-        const key = cells[i];
-        const rampIndex = Math.min(ramp.length - 1, Math.floor(cells[i + 1] * ramp.length));
-        ctx.fillText(
-          ramp[rampIndex],
-          (key % this.cols) * CELL_SIZE,
-          Math.floor(key / this.cols) * CELL_SIZE,
-        );
-      }
+    this.drawBuckets(ctx, buckets, LIT_STYLES, (index) => {
+      return LIT_RAMPS[Math.floor(index / LIT_ALPHA_LEVELS)];
     });
   }
 
