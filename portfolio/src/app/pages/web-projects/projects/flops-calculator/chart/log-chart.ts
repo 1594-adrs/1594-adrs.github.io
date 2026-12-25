@@ -21,11 +21,15 @@ import {
   ChartSeries,
 } from './chart.model';
 import { CHART_INK } from './palette';
-import { bandPath, extent, linePath, makeScale } from './scale';
+import { elementWidth } from './element-width';
+import { CHAR_W, placeLabels } from './labels';
+import { bandPath, extent, linearTicks, linePath, logTicks, makeScale } from './scale';
 
-const W = 640;
-const H = 360;
-const M = { top: 16, right: 40, bottom: 46, left: 64 };
+const TOP = 32;
+const RIGHT = 20;
+const BOTTOM = 46;
+/** Below this width the tooltip docks under the plot instead of floating over it. */
+const NARROW = 520;
 
 let nextId = 0;
 
@@ -56,10 +60,18 @@ export class LogChart {
 
   readonly id = `chart-${nextId++}`;
   readonly ink = CHART_INK;
-  readonly W = W;
-  readonly H = H;
-  readonly M = M;
+  readonly top = TOP;
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
+  private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
+  /** The viewBox is the rendered size, so 12px text is 12px on every screen. */
+  readonly W = elementWidth(this.plot, 640);
+  readonly H = computed(() => Math.round(Math.min(440, Math.max(300, this.W() * 0.5))));
+  readonly narrow = computed(() => this.W() < NARROW);
+  readonly right = computed(() => this.W() - RIGHT);
+  readonly bottom = computed(() => this.H() - BOTTOM);
+  readonly left = computed(
+    () => Math.max(3, ...this.yTicks().map((t) => t.label.length)) * CHAR_W + 14,
+  );
   /** Index into `xs()` under the cursor, or null. */
   readonly cursor = signal<number | null>(null);
 
@@ -94,10 +106,10 @@ export class LogChart {
   );
 
   readonly x = computed(() =>
-    makeScale(this.xDom()[0], this.xDom()[1], M.left, W - M.right, this.xLog()),
+    makeScale(this.xDom()[0], this.xDom()[1], this.left(), this.right(), this.xLog()),
   );
   readonly y = computed(() =>
-    makeScale(this.yDom()[0], this.yDom()[1], H - M.bottom, M.top, this.yLog()),
+    makeScale(this.yDom()[0], this.yDom()[1], this.bottom(), TOP, this.yLog()),
   );
 
   private inX(v: number): boolean {
@@ -153,18 +165,41 @@ export class LogChart {
       .filter((l) => this.inX(l.x))
       .map((l) => ({ ...l, px: this.x()(l.x) })),
   );
-  readonly dots = computed(() =>
-    this.markers()
+  /** Label of a vertical line: to its right, or to its left when it would leave the plot. */
+  lineLabelX(px: number, label: string): number {
+    const w = label.length * CHAR_W;
+    return px + 6 + w > this.right() ? px - 6 - w : px + 6;
+  }
+
+  readonly dots = computed(() => {
+    const points = this.markers()
       .filter((m) => this.inX(m.x) && this.inY(m.y))
-      .map((m) => ({ ...m, px: this.x()(m.x), py: this.y()(m.y) })),
+      .map((m) => ({ ...m, px: this.x()(m.x), py: this.y()(m.y) }));
+    const taken = this.vlines().map((l) => {
+      const x0 = this.lineLabelX(l.px, l.label);
+      return { x0, x1: x0 + l.label.length * CHAR_W, y0: TOP, y1: TOP + 18 };
+    });
+    const bounds = { x0: this.left(), x1: this.right(), y0: TOP, y1: this.bottom() };
+    const labels = placeLabels(points, bounds, taken);
+    return points.map((p, i) => ({ ...p, lx: labels[i].x, ly: labels[i].y }));
+  });
+
+  readonly xTicks = computed(() => {
+    const [min, max] = this.xDom();
+    const plotW = this.right() - this.left();
+    const ticks = this.xLog()
+      ? logTicks(min, max, Math.max(3, Math.floor(plotW / 56)))
+      : linearTicks(min, max, Math.max(2, Math.floor(plotW / 100)));
+    return ticks.map((v) => ({ v, px: this.x()(v), label: this.tick(v, this.xFormat()) }));
+  });
+  readonly yTicks = computed(() =>
+    this.y().ticks.map((v) => ({ v, px: this.y()(v), label: this.tick(v, this.yFormat()) })),
   );
 
-  readonly xTicks = computed(() =>
-    this.x().ticks.map((v) => ({ v, px: this.x()(v), label: this.fmt(v, this.xFormat()) })),
-  );
-  readonly yTicks = computed(() =>
-    this.y().ticks.map((v) => ({ v, px: this.y()(v), label: this.fmt(v, this.yFormat()) })),
-  );
+  /** On an axis 10²³ reads faster than 1 × 10²³. */
+  private tick(v: number, f: AxisFormat): string {
+    return this.fmt(v, f).replace(/^1 × /, '');
+  }
 
   /** Shared x positions: those of the first series. */
   readonly xs = computed(
@@ -232,13 +267,18 @@ export class LogChart {
     const xs = this.xs();
     if (!svg || xs.length === 0) return;
     const r = svg.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * W;
+    const px = ((e.clientX - r.left) / r.width) * this.W();
     const target = this.x().invert(px);
     let best = 0;
     xs.forEach((v, i) => {
       if (Math.abs(this.x()(v) - px) < Math.abs(this.x()(xs[best]) - px)) best = i;
     });
     this.cursor.set(Number.isFinite(target) ? best : null);
+  }
+
+  /** A finger leaves the plot on every tap, so only a mouse clears the readout; blur does it for touch. */
+  onLeave(e: PointerEvent): void {
+    if (e.pointerType === 'mouse') this.cursor.set(null);
   }
 
   onKey(e: KeyboardEvent): void {
@@ -258,8 +298,11 @@ export class LogChart {
   exportPng(): void {
     const svg = this.svg()?.nativeElement;
     if (!this.isBrowser || !svg) return;
+    const W = this.W();
+    const H = this.H();
     const clone = svg.cloneNode(true) as SVGSVGElement;
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('font-family', 'Consolas, Menlo, monospace');
     clone.setAttribute('width', String(W * 2));
     clone.setAttribute('height', String(H * 2));
     clone.querySelectorAll('[data-no-export]').forEach((n) => n.remove());

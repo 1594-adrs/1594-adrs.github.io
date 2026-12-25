@@ -8,7 +8,7 @@
     depend on the data and tokenizer: compare the shape of different laws, not their level.
   </p>
 
-  <div class="grid controls">
+  <div class="fields controls">
     <label class="field">
       Horizontal axis
       <select [value]="axis()" (change)="axis.set($any($event.target).value)">
@@ -29,7 +29,7 @@
 
   @if (canPlot()) {
     <app-log-chart
-      [caption]="'Predicted loss against ' + xLabel().toLowerCase()"
+      [caption]="caption()"
       [xLabel]="xLabel()"
       yLabel="Loss (nats/token)"
       [xFormat]="axis() === 'compute' ? 'sci' : 'count'"
@@ -47,38 +47,43 @@
     </p>
   }
 
-  <h3>Coefficients of {{ fs.law().name }}</h3>
-  <p class="note">
-    Source:
-    <a [href]="fs.law().url" target="_blank" rel="noopener noreferrer">{{ fs.law().source }}</a>.
-    {{ fs.law().basis }}
-  </p>
-  <div class="coefs">
-    @for (c of coefficients(); track c.key) {
-      <label class="field">
-        {{ c.label }}{{ c.changed ? ' (published ' + sci(c.original, 5) + ')' : '' }}
-        <input
-          class="num"
-          type="number"
-          step="any"
-          min="0"
-          [value]="c.value"
-          (change)="setCoefficient(c.key, $any($event.target).value)"
-        />
-      </label>
-    }
-  </div>
-  <button
-    type="button"
-    class="btn-s"
-    [disabled]="!fs.edited()"
-    (click)="fs.clearOverrides(fs.state().lawId)"
-  >
-    Restore published values
-  </button>
-  <p class="note">
-    Edits apply everywhere in the calculator and travel in the share link. The Epoch uncertainty
-    band only exists for the published values: it comes from refitting their data, not from these
-    numbers.
-  </p>
+  <details class="fold">
+    <summary>
+      <h3>Edit the coefficients of {{ fs.law().name }}</h3>
+      <small>{{ fs.edited() ? 'edited' : 'published values' }}</small>
+    </summary>
+    <p class="note">
+      Source:
+      <a [href]="fs.law().url" target="_blank" rel="noopener noreferrer">{{ fs.law().source }}</a>.
+      {{ fs.law().basis }}
+    </p>
+    <div class="fields coefs">
+      @for (c of coefficients(); track c.key) {
+        <label class="field">
+          {{ c.label }}{{ c.changed ? ' (published ' + sci(c.original, 5) + ')' : '' }}
+          <input
+            class="num"
+            type="number"
+            step="any"
+            min="0"
+            [value]="c.value"
+            (change)="setCoefficient(c.key, $any($event.target).value)"
+          />
+        </label>
+      }
+    </div>
+    <button
+      type="button"
+      class="btn-s"
+      [disabled]="!fs.edited()"
+      (click)="fs.clearOverrides(fs.state().lawId)"
+    >
+      Restore published values
+    </button>
+    <p class="note">
+      Edits apply everywhere in the calculator and travel in the share link. The Epoch uncertainty
+      band only exists for the published values: it comes from refitting their data, not from these
+      numbers.
+    </p>
+  </details>
 </section>

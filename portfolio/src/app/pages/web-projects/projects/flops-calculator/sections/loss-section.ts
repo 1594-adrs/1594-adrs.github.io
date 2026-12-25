@@ -54,10 +54,19 @@ export class LossSection {
     }
   });
 
+  readonly caption = computed(
+    () =>
+      ({
+        compute: 'Predicted loss when each compute budget is split optimally',
+        params: 'Predicted loss as the model grows, with your training tokens',
+        tokens: 'Predicted loss as the dataset grows, with your model size',
+      })[this.axis()],
+  );
+
   readonly xLabel = computed(
     () =>
       ({
-        compute: 'Training compute (FLOP), compute-optimal',
+        compute: 'Training compute (FLOP)',
         params: 'Parameters N, at your D',
         tokens: 'Training tokens D, at your N',
       })[this.axis()],
@@ -124,7 +133,7 @@ export class LossSection {
     const plan = this.fs.plan();
     const x = { compute: plan.C, params: plan.N, tokens: plan.D }[this.axis()];
     const y = this.fs.planLoss();
-    return Number.isFinite(y) ? [{ x, y, label: 'Your plan' }] : [];
+    return Number.isFinite(y) ? [{ x, y, label: 'Your plan', own: true }] : [];
   });
 
   readonly yDomain = computed<[number, number] | null>(() => {

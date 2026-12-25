@@ -8,67 +8,90 @@
       where they were measured.
     </p>
     <div class="actions">
-      <span class="label" id="examples-label">Load a real run:</span>
+      <button type="button" class="btn-s primary" (click)="startTour()">
+        Take the guided tour (Llama 3.1 405B)
+      </button>
       <div class="buttons" role="group" aria-labelledby="examples-label">
+        <span class="label" id="examples-label">Or load a real run:</span>
         @for (e of examples; track e.id) {
           <button type="button" class="btn-s" [title]="e.summary" (click)="loadExample(e.id)">
             {{ e.label }}
           </button>
         }
-      </div>
-      <div class="buttons">
-        <button type="button" class="btn-s primary" (click)="startTour()">
-          Guided tour: Llama 3.1 405B
-        </button>
-        <button type="button" class="btn-s" (click)="copyLink()">
-          Copy link to this calculation
-        </button>
-        <button type="button" class="btn-s" (click)="reset()">Reset</button>
+        <button type="button" class="btn-s quiet" (click)="reset()">Reset</button>
       </div>
     </div>
     <p class="sr-only" role="status" aria-live="polite">{{ status() }}</p>
-    @if (status()) {
-      <p class="status" aria-hidden="true">{{ status() }}</p>
-    }
   </header>
 
-  <nav class="toc" aria-label="Calculator sections">
-    @for (s of sections; track s.id) {
-      <a [href]="'#' + s.id" (click)="$event.preventDefault(); goTo(s.id)">{{ s.label }}</a>
-    }
-  </nav>
-  @if (tourStep() !== null) {
-    <aside class="tour" aria-labelledby="tour-h" aria-live="polite">
-      <p class="tour-count">Step {{ tourStep()! + 1 }} of {{ tour.length }}</p>
-      <h2 id="tour-h">{{ tour[tourStep()!].title }}</h2>
-      <p>{{ tour[tourStep()!].body }}</p>
-      <div class="buttons">
-        <button
-          type="button"
-          class="btn-s"
-          [disabled]="tourStep() === 0"
-          (click)="showStep(tourStep()! - 1)"
-        >
-          Previous
-        </button>
-        @if (tourStep()! < tour.length - 1) {
-          <button type="button" class="btn-s primary" (click)="showStep(tourStep()! + 1)">
-            Next
-          </button>
-        } @else {
-          <button type="button" class="btn-s primary" (click)="endTour()">Finish</button>
+  <div class="layout">
+    <aside class="rail" aria-label="Navigation and current plan">
+      <nav class="toc" aria-label="Calculator sections" #toc>
+        @for (s of sections; track s.id) {
+          <a
+            [href]="'#' + s.id"
+            [attr.aria-current]="active() === s.id ? 'location' : null"
+            (click)="$event.preventDefault(); goTo(s.id)"
+            >{{ s.label }}</a
+          >
         }
-        <button type="button" class="btn-s" (click)="endTour()">Close tour</button>
-      </div>
+      </nav>
+      <dl class="plan" aria-label="Current plan">
+        @for (r of plan(); track r.label) {
+          <div [class.extra]="r.extra">
+            <dt>{{ r.label }}</dt>
+            <dd>{{ r.value }}</dd>
+          </div>
+        }
+      </dl>
+      @if (fs.planIssues().length) {
+        <p class="plan-note">Extrapolated: outside the range where this law was measured.</p>
+      }
+      <button type="button" class="btn-s copy" (click)="copyLink()">
+        <app-icon name="copy" /><span>Copy link</span>
+      </button>
+      @if (status()) {
+        <p class="status" aria-hidden="true">{{ status() }}</p>
+      }
     </aside>
-  }
 
-  <main>
-    <app-budget-section />
-    <app-loss-section />
-    <app-architecture-section />
-    <app-run-section />
-    <app-learning-rate-section />
-    <app-method-section />
-  </main>
+    <div class="content">
+      <app-budget-section />
+      <app-loss-section />
+      <app-architecture-section />
+      <app-run-section />
+      <app-learning-rate-section />
+      <app-method-section />
+
+      @if (tourStep() !== null) {
+        <aside class="tour" aria-labelledby="tour-h" aria-live="polite">
+          <details open>
+            <summary>
+              <h2 id="tour-h">{{ tour[tourStep()!].title }}</h2>
+              <span class="tour-count">{{ tourStep()! + 1 }} of {{ tour.length }}</span>
+            </summary>
+            <p>{{ tour[tourStep()!].body }}</p>
+          </details>
+          <div class="buttons">
+            <button
+              type="button"
+              class="btn-s"
+              [disabled]="tourStep() === 0"
+              (click)="showStep(tourStep()! - 1)"
+            >
+              Previous
+            </button>
+            @if (tourStep()! < tour.length - 1) {
+              <button type="button" class="btn-s primary" (click)="showStep(tourStep()! + 1)">
+                Next
+              </button>
+              <button type="button" class="btn-s quiet" (click)="endTour()">Close tour</button>
+            } @else {
+              <button type="button" class="btn-s primary" (click)="endTour()">Finish</button>
+            }
+          </div>
+        </aside>
+      }
+    </div>
+  </div>
 </div>

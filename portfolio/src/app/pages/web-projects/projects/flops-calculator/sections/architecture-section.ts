@@ -69,6 +69,8 @@ export class ArchitectureSection {
 
   readonly batches = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
 
+  readonly batchLine = computed(() => [{ x: this.fs.state().batch, label: 'Your batch' }]);
+
   readonly throughput = computed<ChartSeries[]>(() => {
     const s = this.fs.state();
     const acc = this.fs.accelerator();
@@ -86,6 +88,8 @@ export class ArchitectureSection {
         id: 'bound',
         label: 'Upper bound on tokens/s',
         color: SERIES_COLORS[0],
+        width: 6,
+        opacity: 0.5,
         points: pts.map(({ b, r }) => ({ x: b, y: r.tokensPerSecond })),
       },
       {

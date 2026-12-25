@@ -4,13 +4,19 @@
 }
 .bar {
   display: block;
-  height: 8px;
+  height: 10px;
   background: var(--color-secondary);
   min-width: 1px;
 }
-fieldset {
-  margin-bottom: 0.75rem;
-}
 app-log-chart {
-  margin-top: 1rem;
+  margin-top: 1.5rem;
+}
+.fold {
+  margin: 0 0 1rem;
+}
+.fold .fields {
+  margin-top: 0.75rem;
+}
+.model {
+  max-width: 24rem;
 }

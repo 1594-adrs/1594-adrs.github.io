@@ -39,22 +39,26 @@ let nextId = 0;
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: 0.3rem;
       min-width: 0;
     }
     .q-label {
       font-size: var(--font-size-xs);
+      line-height: 1.4;
       color: var(--color-text-muted);
     }
     .q-input {
       min-height: 44px;
-      padding: 0 0.6rem;
+      padding: 0 0.75rem;
       background: var(--color-bg-dark);
       color: var(--color-text);
       border: 1px solid var(--color-border-control);
       font: inherit;
-      font-size: var(--font-size-sm);
+      font-size: var(--font-size-base);
       width: 100%;
+    }
+    .q-input:hover {
+      border-color: var(--color-text-muted);
     }
     .q-input[aria-invalid='true'] {
       border-color: var(--color-corruption);
@@ -62,7 +66,9 @@ let nextId = 0;
     .q-hint {
       font-size: var(--font-size-xs);
       color: var(--color-text-muted);
-      min-height: 1.2em;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
+      align-self: start;
     }
     .q-error {
       color: #ff6b8a;
@@ -86,13 +92,19 @@ export class QuantityInput {
   readonly readable = computed(() => {
     const v = this.value();
     if (v === 0 && this.allowZero()) return 'Off';
-    return `= ${v >= 1e4 ? `${sci(v, 3)} (${count(v)})` : sci(v, 3)}${this.unit() ? ' ' + this.unit() : ''}`;
+    if (v >= 0.01 && v < 1e4) return this.unit();
+    const short = count(v);
+    const long = sci(v, 3);
+    const text = v < 1 || short === long ? long : `${short} = ${long}`;
+    return `${text} ${this.unit()}`.trim();
   });
 
   constructor() {
     effect(() => {
       const v = this.value();
-      this.text.set(v === 0 && this.allowZero() ? '0' : String(Number(v.toPrecision(6))));
+      this.text.set(
+        v === 0 && this.allowZero() ? '0' : String(Number(v.toPrecision(6))).replace('e+', 'e'),
+      );
       this.error.set(null);
     });
   }

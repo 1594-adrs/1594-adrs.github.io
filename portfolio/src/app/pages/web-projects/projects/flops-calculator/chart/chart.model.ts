@@ -4,6 +4,9 @@ export interface ChartSeries {
   color: string;
   points: readonly { x: number; y: number }[];
   dashed?: boolean;
+  /** Stroke width in pixels, 2 by default. */
+  width?: number;
+  opacity?: number;
 }
 
 export interface ChartBand {
@@ -28,6 +31,8 @@ export interface ChartMarker {
   x: number;
   y: number;
   label: string;
+  /** The user's own plan, drawn in the accent colour instead of the neutral ink. */
+  own?: boolean;
 }
 
 export type AxisFormat = 'sci' | 'count' | 'plain';
