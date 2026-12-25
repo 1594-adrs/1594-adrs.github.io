@@ -10,8 +10,11 @@ import {
   PLATFORM_ID,
   signal,
   viewChild,
+  ViewEncapsulation,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { fromEvent } from 'rxjs';
 import { IconComponent } from '../../../../shared/icons/icon.component';
 import { ArchitectureSection } from './sections/architecture-section';
 import { BudgetSection } from './sections/budget-section';
@@ -25,12 +28,23 @@ import { FlopsState } from './state/flops-state';
 import { buildShareHash, extractShareFragment, parseShareState } from './state/share';
 import { TOUR } from './state/tour';
 
+/** Rules every section uses: unscoped, so the page carries them once instead of once per section. */
+@Component({
+  selector: 'app-flops-shared-styles',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+  styleUrl: './flops-shared.css',
+  encapsulation: ViewEncapsulation.None,
+})
+export class FlopsSharedStyles {}
+
 @Component({
   selector: 'app-flops-calculator',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     IconComponent,
+    FlopsSharedStyles,
     BudgetSection,
     LossSection,
     ArchitectureSection,
@@ -94,17 +108,31 @@ export class FlopsCalculator {
       }
       destroyRef.onDestroy(() => spy.disconnect());
     });
+    const router = inject(Router);
     afterNextRender(() => {
-      if (!this.sharedFragment) return;
-      const restored = parseShareState(this.sharedFragment);
-      if (restored) {
-        this.fs.state.set(restored);
-        this.status.set('Loaded the shared calculation.');
-      } else {
-        this.status.set('The shared link could not be read; showing the defaults.');
-      }
-      history.replaceState(history.state, '', location.pathname + location.search);
+      this.restore(this.sharedFragment);
+      fromEvent(window, 'hashchange')
+        .pipe(takeUntilDestroyed(destroyRef))
+        .subscribe(() => this.restore(extractShareFragment(location.hash)));
+      // The router writes the URL back, fragment included, after a hash change.
+      router.events.pipe(takeUntilDestroyed(destroyRef)).subscribe((e) => {
+        if (e instanceof NavigationEnd && extractShareFragment(location.hash)) this.clearHash();
+      });
     });
+  }
+
+  private restore(fragment: string | null): void {
+    if (!fragment) return;
+    const restored = parseShareState(fragment);
+    if (restored) this.fs.state.set(restored);
+    this.status.set(
+      restored ? 'Loaded the shared calculation.' : 'The shared link could not be read.',
+    );
+    this.clearHash();
+  }
+
+  private clearHash(): void {
+    history.replaceState(history.state, '', location.pathname + location.search);
   }
 
   /** Marks the section in view and keeps its link visible in the scrolling bar on phones. */

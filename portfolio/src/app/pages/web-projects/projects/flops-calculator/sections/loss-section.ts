@@ -32,7 +32,7 @@ const COEFFICIENT_LABELS: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LogChart],
   templateUrl: './loss-section.html',
-  styleUrls: ['../flops-shared.css', './loss-section.css'],
+  styleUrl: './loss-section.css',
 })
 export class LossSection {
   readonly fs = inject(FlopsState);

@@ -5,7 +5,7 @@ import { LAWS } from '../engine/laws';
   selector: 'app-method-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './method-section.html',
-  styleUrls: ['../flops-shared.css', './method-section.css'],
+  styleUrl: './method-section.css',
 })
 export class MethodSection {
   readonly laws = LAWS;

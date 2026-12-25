@@ -32,7 +32,7 @@ let nextId = 0;
       (keydown.enter)="commit()"
     />
     <span class="q-hint" [id]="id + '-hint'" [class.q-error]="error()">
-      {{ error() ?? hint() ?? readable() }}
+      {{ error() ?? readable() }}
     </span>
   `,
   styles: `
@@ -83,7 +83,6 @@ export class QuantityInput {
   readonly unit = input('');
   readonly integer = input(false);
   readonly allowZero = input(false);
-  readonly hint = input<string | null>(null);
   readonly valueChange = output<number>();
 
   readonly id = `q-${nextId++}`;

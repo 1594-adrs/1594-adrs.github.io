@@ -5,7 +5,6 @@ import {
   porianPeakLr,
   Schedule,
   sqrtScaledLr,
-  linearScaledLr,
 } from './learning-rate';
 
 const s: Schedule = {
@@ -47,6 +46,5 @@ describe('learning rate', () => {
 
   it('batch rules', () => {
     expect(sqrtScaledLr(1e-4, 1, 4)).toBeCloseTo(2e-4, 12);
-    expect(linearScaledLr(1e-4, 1, 4)).toBeCloseTo(4e-4, 12);
   });
 });

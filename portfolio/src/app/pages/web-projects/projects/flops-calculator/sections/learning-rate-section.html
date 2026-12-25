@@ -21,23 +21,23 @@
     <app-quantity-input
       label="Peak learning rate"
       [value]="fs.state().peakLr"
-      [min]="1e-7"
-      [max]="1"
+      [min]="fs.limits.peakLr[0]"
+      [max]="fs.limits.peakLr[1]"
       (valueChange)="fs.patch({ peakLr: $event })"
     />
     <app-quantity-input
       label="Warm-up steps"
       [value]="fs.state().warmupSteps"
       [integer]="true"
-      [min]="1"
-      [max]="1e8"
+      [min]="fs.limits.warmupSteps[0]"
+      [max]="fs.limits.warmupSteps[1]"
       (valueChange)="fs.patch({ warmupSteps: $event })"
     />
     <app-quantity-input
       label="Batch (tokens per step)"
       [value]="fs.state().batchTokens"
-      [min]="1e3"
-      [max]="1e9"
+      [min]="fs.limits.batchTokens[0]"
+      [max]="fs.limits.batchTokens[1]"
       (valueChange)="fs.patch({ batchTokens: $event })"
     />
     <label class="field">
@@ -45,11 +45,11 @@
       <input
         class="num"
         type="number"
-        min="0"
-        max="100"
+        [min]="fs.limits.floor[0] * 100"
+        [max]="fs.limits.floor[1] * 100"
         step="1"
-        [value]="fs.state().floor * 100"
-        (change)="fs.patch({ floor: $any($event.target).value / 100 })"
+        [value]="fs.field('floor', 100)"
+        (change)="fs.commitField('floor', $any($event.target), 100)"
       />
     </label>
     @if (fs.state().schedule === 'wsd') {
@@ -58,11 +58,11 @@
         <input
           class="num"
           type="number"
-          min="1"
-          max="100"
+          [min]="fs.limits.decayFraction[0] * 100"
+          [max]="fs.limits.decayFraction[1] * 100"
           step="1"
-          [value]="fs.state().decayFraction * 100"
-          (change)="fs.patch({ decayFraction: $any($event.target).value / 100 })"
+          [value]="fs.field('decayFraction', 100)"
+          (change)="fs.commitField('decayFraction', $any($event.target), 100)"
         />
       </label>
     }
