@@ -5,3 +5,6 @@ Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: jsdom.window.localStorage,
 });
+
+// Spec files share one window: drop the partial matchMedia stubs an earlier file left behind.
+Reflect.deleteProperty(globalThis, 'matchMedia');
