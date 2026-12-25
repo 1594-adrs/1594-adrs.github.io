@@ -1,4 +1,4 @@
-import { compileExpression, type CompiledExpr } from '../engine/evaluator';
+import { assertKnownNames, compileExpression, type CompiledExpr } from '../engine/evaluator';
 import type { LimitResult } from '../engine/limit';
 import { solveIvp, stepIvp, type OdeMethod, type OdeResult } from '../engine/ode';
 import { parse, type ExpressionNode } from '../engine/parser';
@@ -166,13 +166,8 @@ export function buildTaylorView(
 
 /** Compiles the parsed text, rejecting names the evaluator does not know (it throws lazily). */
 function compileProbed(ast: ExpressionNode): CompiledExpr {
-  const compiled = compileExpression(ast);
-  try {
-    compiled(NaN, NaN);
-  } catch (e) {
-    if (e instanceof Error && /^Unknown (variable|function)/.test(e.message)) throw e;
-  }
-  return compiled;
+  assertKnownNames(ast, ['x', 'y', 't']);
+  return compileExpression(ast);
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));

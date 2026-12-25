@@ -40,19 +40,15 @@ export interface MathExpression {
   missingParams?: string[];
 }
 
-export interface IntegralResult {
-  label: string;
-  value: string;
-}
-
 export interface MultiFunctionAreaConfig {
   functionIndices: number[];
   a: number;
   b: number;
-  autoDetectIntersections: boolean;
   overlapMode: OverlapMode;
 }
 
 /** Row caps, counted separately: slider rows (`a = 1`) never count as curves. */
 export const MAX_CURVE_ROWS = 10;
 export const MAX_SLIDER_ROWS = 10;
+/** Editing a slider into a curve can pass a cap by itself; every place that adds rows stops here. */
+export const MAX_ROWS = MAX_CURVE_ROWS + MAX_SLIDER_ROWS;
