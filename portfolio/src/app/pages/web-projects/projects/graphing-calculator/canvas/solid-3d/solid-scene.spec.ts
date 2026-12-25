@@ -10,6 +10,9 @@ class FakeRenderer {
   dispose = vi.fn();
   forceContextLoss = vi.fn();
   render = vi.fn();
+  gl = { isContextLost: () => false, drawingBufferWidth: 1200, drawingBufferHeight: 900 };
+  getContext = vi.fn(() => this.gl);
+  getPixelRatio = vi.fn(() => 2);
   setPixelRatio = vi.fn();
   setSize = vi.fn();
   constructor(canvas: HTMLCanvasElement) {
@@ -120,5 +123,87 @@ describe('SolidScene camera', () => {
     expect([camera.position.x, camera.position.y, camera.position.z].every(Number.isFinite)).toBe(
       true,
     );
+  });
+});
+
+describe('SolidScene.snapshotPng', () => {
+  it('renders an opaque print view at the requested size and restores the live view', () => {
+    fake.instances.length = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 200;
+    vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    const scene = new SolidScene(canvas, createFake);
+    scene.updateSolidPieces([new BoxGeometry()], '#00ff88');
+    const internals = scene as unknown as {
+      grid: { visible: boolean };
+      solidPieceMeshes: { material: { opacity: number } }[];
+      camera: { position: Vector3 };
+    };
+    const before = internals.camera.position.clone();
+
+    expect(scene.snapshotPng(1200, 900)).toBe('data:image/png;base64,AAAA');
+
+    const [renderer] = fake.instances;
+    expect(renderer.setSize).toHaveBeenCalledWith(1200, 900, false);
+    expect(renderer.setSize).toHaveBeenLastCalledWith(300, 200);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+    expect(internals.grid.visible).toBe(true);
+    expect(internals.solidPieceMeshes[0].material.opacity).toBe(0.5);
+    expect(internals.camera.position.distanceTo(before)).toBeLessThan(1e-9);
+    scene.dispose();
+  });
+
+  const setup = () => {
+    fake.instances.length = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 900;
+    const toDataURL = vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    const scene = new SolidScene(canvas, createFake);
+    scene.updateSolidPieces([new BoxGeometry(2, 2, 2)], '#00ff88');
+    scene.updateSolidPieces([new BoxGeometry(2, 2, 2).translate(3, 0, 0)], '#00ff88');
+    const inner = scene as unknown as {
+      scene: Scene;
+      grid: { visible: boolean };
+      target: Vector3;
+      maxDist: number;
+      framedRadius: number;
+    };
+    const live = () => ({
+      target: inner.target.toArray(),
+      maxDist: inner.maxDist,
+      framedRadius: inner.framedRadius,
+      grid: inner.grid.visible,
+      background: (inner.scene.background as Color).getHex(),
+      children: inner.scene.children.length,
+    });
+    return { scene, live, toDataURL, renderer: fake.instances[0] };
+  };
+
+  it('keeps the orbit target and zoom limits of a solid that moved without a re-fit', () => {
+    const { scene, live } = setup();
+    const before = live();
+    expect(before.target).toEqual([0, 0, 0]);
+    scene.snapshotPng(1200, 900);
+    expect(live()).toEqual(before);
+  });
+
+  it('returns null and restores the live view when the export throws', () => {
+    const { scene, live, toDataURL } = setup();
+    const before = live();
+    toDataURL.mockImplementation(() => {
+      throw new Error('out of memory');
+    });
+    expect(scene.snapshotPng(1200, 900)).toBeNull();
+    expect(live()).toEqual(before);
+  });
+
+  it('returns null instead of a blank image when the GPU cannot deliver it', () => {
+    const { scene, renderer } = setup();
+    renderer.gl.drawingBufferWidth = 800;
+    expect(scene.snapshotPng(1200, 900)).toBeNull();
+    renderer.gl.isContextLost = () => true;
+    expect(scene.snapshotPng(1200, 900)).toBeNull();
   });
 });

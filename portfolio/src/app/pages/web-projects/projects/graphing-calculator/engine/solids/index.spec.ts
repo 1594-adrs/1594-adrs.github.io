@@ -812,3 +812,23 @@ describe('computeSolid with thousands of pieces', () => {
     expect(elapsed).toBeLessThan(4000);
   });
 });
+
+describe('computeSolid disk with a curve that touches the axis at the midpoint', () => {
+  it.each([
+    ['x^2', -1, 1, 0],
+    ['x^3', -1, 1, 0],
+    ['x-1', 0, 2, 0],
+    ['x^2', 0, 2, 1],
+  ])('%s on [%d, %d] around y = %d shows its formula', (expr, a, b, value) => {
+    const r = computeSolid({
+      method: 'disk-washer',
+      variable: 'x',
+      curves: [curveFromExpr(expr, 'f1')],
+      a,
+      b,
+      axis: { orientation: 'horizontal', value },
+    });
+    expect(r.terms.length).toBeGreaterThan(0);
+    expect(r.issues).toEqual([]);
+  });
+});

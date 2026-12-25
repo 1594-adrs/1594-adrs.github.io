@@ -353,6 +353,7 @@ def write_web_copy(html_path: Path, dest_dir: Path) -> Path:
         "<meta name='description' content=\"CV of Andrés Rincón, junior full stack developer "
         "(Angular, NestJS, TypeScript) and Systems and Computer Engineering student at "
         "Universidad Tecnológica de Pereira.\">"
+        "<link rel='icon' type='image/svg+xml' href='/favicon.svg'>"
         "<link rel='alternate' type='application/pdf' "
         "href='https://1594-adrs.github.io/Andres_Rincon_CV.pdf'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"

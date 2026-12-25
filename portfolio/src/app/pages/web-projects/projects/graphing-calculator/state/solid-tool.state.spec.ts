@@ -218,6 +218,21 @@ describe('SolidToolState', () => {
       expect(state.result()!.volume).toBeCloseTo(9 * Math.PI, 5);
     });
 
+    it('pairs the kept result with the spec it came from when a curve is removed', () => {
+      state.connect(signal<MathExpression[]>([explicitFn('x'), explicitFn('x^2')]));
+      state.toggleCurve(0);
+      state.toggleCurve(1);
+      state.setA('0');
+      state.setB('1');
+      const first = state.result();
+      state.toggleCurve(1);
+      expect(state.result()).toBe(first);
+      expect(state.spec()!.curves.length).toBe(1);
+      expect(state.resultSpec()!.curves.length).toBe(2);
+      vi.advanceTimersByTime(300);
+      expect(state.resultSpec()).toBe(state.spec());
+    });
+
     it('an invalid input still clears the result at once', () => {
       state.connect(signal<MathExpression[]>([explicitFn('x')]));
       state.toggleCurve(0);

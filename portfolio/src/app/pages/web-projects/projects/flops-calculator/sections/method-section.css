@@ -1,0 +1,13 @@
+.list {
+  list-style: square;
+  padding-left: 1.25rem;
+}
+.list li::marker {
+  color: var(--color-primary);
+}
+.list li + li {
+  margin-top: 0.4rem;
+}
+.prose + .table-wrap {
+  margin-top: 1rem;
+}

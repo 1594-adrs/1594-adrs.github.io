@@ -1,0 +1,26 @@
+@media (min-width: 700px) {
+  .thirds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.presets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.presets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.presets .note {
+  margin: 0;
+}
+.ruler svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-family);
+}

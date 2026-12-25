@@ -68,9 +68,6 @@ export interface Project {
   description: string;
   technologies: string[];
   githubUrl: string;
-  imageUrl?: string;
-  imageAlt?: string;
-  liveUrl?: string;
   featured?: boolean;
 }
 
@@ -101,4 +98,4 @@ export interface PageMeta {
   noindex?: boolean;
 }
 
-export type PageKey = 'home' | 'webProjects' | 'calculator' | 'notFound';
+export type PageKey = 'home' | 'webProjects' | 'calculator' | 'flopsCalculator' | 'notFound';

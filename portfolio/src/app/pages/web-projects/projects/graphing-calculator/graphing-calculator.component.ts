@@ -142,7 +142,7 @@ import {
   sumRegions,
   type ResultRow,
 } from './utils/result-format';
-import { downloadCanvasAsPng } from './utils/export-png';
+import { downloadCanvasAsPng, downloadUrl } from './utils/export-png';
 import type {
   MathExpression,
   MultiFunctionAreaConfig,
@@ -1747,7 +1747,14 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      this.solidToolState.seedBounds(String(roundLimit(a)), String(roundLimit(b)));
+      // Rounding can step outside the curve's domain (sqrt(sin(x)) at 3.1416 > pi).
+      const inside = (v: number, step: number): number => {
+        const defined = (t: number) => evalFns.every((f) => Number.isFinite(f(t)));
+        const rounded = roundLimit(v);
+        const inner = roundLimit(rounded + step);
+        return !defined(rounded) && defined(inner) ? inner : rounded;
+      };
+      this.solidToolState.seedBounds(String(inside(a, 1e-4)), String(inside(b, -1e-4)));
     }
     this.requestRender();
   }
@@ -2590,8 +2597,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   exportPng(): void {
     if (!this.isBrowser) return;
     if (this.show3DSolid() && this.hasSolidResult()) {
-      const canvas = this.solid3dRef()?.exportCanvas();
-      if (canvas) downloadCanvasAsPng(canvas, 'graph.png');
+      // 2400×1800 with MSAA can exhaust a phone's GPU memory and lose the context.
+      const width = window.matchMedia?.('(pointer: coarse)').matches ? 1600 : 2400;
+      const url = this.solid3dRef()?.snapshotPng(width, (width * 3) / 4);
+      if (url) downloadUrl(url, 'solid.png');
       else this.announceShare('The 3D view is not ready to export.');
       return;
     }
@@ -3209,7 +3218,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     if (centroid) drawCentroid(ctx, this.viewport, centroid.x, centroid.y, w, h);
 
     if (this.showSolidTool()) {
-      const spec = this.solidToolState.spec();
+      const spec = this.solidToolState.resultSpec();
       const result = this.solidToolState.result();
       if (spec && result) {
         drawSolidRegion(
