@@ -269,11 +269,9 @@ export class Solid3DComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  /** Renders one fresh frame and returns the underlying canvas, for PNG export. */
-  exportCanvas(): HTMLCanvasElement | null {
-    if (!this.scene) return null;
-    this.scene.render();
-    return this.canvasRef()?.nativeElement ?? null;
+  /** PNG data URL of the solid in a print view (see SolidScene.snapshotPng). */
+  snapshotPng(width: number, height: number): string | null {
+    return this.scene?.snapshotPng(width, height) ?? null;
   }
 
   private rebuildSolidMesh(spec: SolidSpec, pieces: SolidPiece[]): void {

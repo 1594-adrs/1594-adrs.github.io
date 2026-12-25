@@ -1,0 +1,245 @@
+<figure class="chart" [attr.aria-labelledby]="id + '-cap'">
+  <figcaption [id]="id + '-cap'" class="chart-caption">{{ caption() }}</figcaption>
+  @if (hasData()) {
+    @if (series().length > 1 || bands().length) {
+      <ul class="chart-legend" aria-label="Legend">
+        @for (s of series(); track s.id) {
+          <li>
+            <span
+              class="swatch"
+              [class.dashed]="s.dashed"
+              [style.border-color]="s.color"
+              [style.border-top-width.px]="s.width ?? 2"
+              [style.opacity]="s.opacity ?? 1"
+            ></span>
+            {{ s.label }}
+          </li>
+        }
+        @for (b of bands(); track b.id) {
+          <li><span class="swatch band" [style.background]="b.color"></span>{{ b.label }}</li>
+        }
+        @if (regionRects().length) {
+          <li><span class="swatch region"></span>Outside the fitted range</li>
+        }
+      </ul>
+    }
+    <div class="chart-plot" #plot>
+      <svg
+        #svg
+        [attr.viewBox]="'0 0 ' + W() + ' ' + H()"
+        role="img"
+        tabindex="0"
+        [attr.aria-label]="
+          caption() +
+          '. Use the left and right arrow keys to read values; the data table below has the same numbers.'
+        "
+        [attr.aria-describedby]="id + '-readout'"
+        (pointermove)="onPointer($event)"
+        (pointerdown)="onPointer($event)"
+        (pointerleave)="onLeave($event)"
+        (keydown)="onKey($event)"
+        (blur)="cursor.set(null)"
+      >
+        <rect [attr.width]="W()" [attr.height]="H()" [attr.fill]="ink.surface" />
+        <defs>
+          <pattern
+            [attr.id]="id + '-hatch'"
+            width="7"
+            height="7"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" x2="0" y1="0" y2="7" [attr.stroke]="ink.region" stroke-width="1.5" />
+          </pattern>
+        </defs>
+        @for (r of regionRects(); track r.label + r.x) {
+          <rect
+            [attr.x]="r.x"
+            [attr.y]="top"
+            [attr.width]="r.w"
+            [attr.height]="bottom() - top"
+            [attr.fill]="'url(#' + id + '-hatch)'"
+          />
+        }
+        @for (t of yTicks(); track t.v) {
+          <line
+            [attr.x1]="left()"
+            [attr.x2]="right()"
+            [attr.y1]="t.px"
+            [attr.y2]="t.px"
+            [attr.stroke]="ink.grid"
+            stroke-width="1"
+          />
+          <text
+            [attr.x]="left() - 6"
+            [attr.y]="t.px + 4"
+            text-anchor="end"
+            font-size="12"
+            [attr.fill]="ink.muted"
+          >
+            {{ t.label }}
+          </text>
+        }
+        @for (t of xTicks(); track t.v) {
+          <line
+            [attr.x1]="t.px"
+            [attr.x2]="t.px"
+            [attr.y1]="bottom()"
+            [attr.y2]="bottom() + 4"
+            [attr.stroke]="ink.axis"
+          />
+          <text
+            [attr.x]="t.px"
+            [attr.y]="bottom() + 16"
+            text-anchor="middle"
+            font-size="12"
+            [attr.fill]="ink.muted"
+          >
+            {{ t.label }}
+          </text>
+        }
+        <line
+          [attr.x1]="left()"
+          [attr.x2]="right()"
+          [attr.y1]="bottom()"
+          [attr.y2]="bottom()"
+          [attr.stroke]="ink.axis"
+        />
+        <text
+          [attr.x]="(left() + right()) / 2"
+          [attr.y]="H() - 8"
+          text-anchor="middle"
+          font-size="12"
+          [attr.fill]="ink.text"
+        >
+          {{ xLabel() }}
+        </text>
+        <text x="2" y="16" font-size="12" [attr.fill]="ink.text">{{ yLabel() }}</text>
+        @for (b of bandPaths(); track b.id) {
+          <path [attr.d]="b.d" [attr.fill]="b.color" fill-opacity="0.22" stroke="none" />
+        }
+        @for (p of paths(); track p.id) {
+          <path
+            [attr.d]="p.d"
+            fill="none"
+            [attr.stroke]="p.color"
+            [attr.stroke-width]="p.width ?? 2"
+            [attr.stroke-opacity]="p.opacity ?? 1"
+            [attr.stroke-dasharray]="p.dashed ? '6 4' : null"
+            stroke-linejoin="round"
+          />
+        }
+        @for (l of vlines(); track l.label) {
+          <line
+            [attr.x1]="l.px"
+            [attr.x2]="l.px"
+            [attr.y1]="top"
+            [attr.y2]="bottom()"
+            [attr.stroke]="ink.plan"
+            stroke-width="1.5"
+            stroke-dasharray="2 4"
+          />
+          <text
+            [attr.x]="lineLabelX(l.px, l.label)"
+            [attr.y]="top + 13"
+            font-size="12"
+            [attr.fill]="ink.plan"
+            [attr.stroke]="ink.surface"
+            stroke-width="4"
+            paint-order="stroke"
+          >
+            {{ l.label }}
+          </text>
+        }
+        @for (m of dots(); track m.label) {
+          <circle
+            [attr.cx]="m.px"
+            [attr.cy]="m.py"
+            [attr.r]="m.own ? 6 : 5"
+            [attr.fill]="m.own ? ink.plan : ink.text"
+            [attr.stroke]="ink.surface"
+            stroke-width="2"
+          />
+          <text
+            [attr.x]="m.lx"
+            [attr.y]="m.ly"
+            font-size="12"
+            [attr.fill]="m.own ? ink.plan : ink.text"
+            [attr.stroke]="ink.surface"
+            stroke-width="4"
+            paint-order="stroke"
+          >
+            {{ m.label }}
+          </text>
+        }
+        @if (readout(); as r) {
+          <line
+            data-no-export
+            [attr.x1]="r.px"
+            [attr.x2]="r.px"
+            [attr.y1]="top"
+            [attr.y2]="bottom()"
+            [attr.stroke]="ink.text"
+            stroke-width="1"
+          />
+        }
+      </svg>
+      @if (readout(); as r) {
+        <div
+          class="chart-tooltip"
+          aria-hidden="true"
+          [class.docked]="narrow()"
+          [class.left]="r.px > W() / 2"
+          [style.left.px]="narrow() ? null : r.px"
+        >
+          <strong>{{ xLabel() }}: {{ r.xText }}</strong>
+          @for (row of r.rows; track row.label) {
+            <span
+              ><i [style.background]="row.color"></i>{{ row.label }}:
+              {{ fmt(row.value, yFormat()) }}</span
+            >
+          }
+          @for (b of r.bandRows; track b) {
+            <span>{{ b }}</span>
+          }
+        </div>
+      }
+    </div>
+    <p class="sr-only" [id]="id + '-readout'" aria-live="polite">
+      @if (readout(); as r) {
+        {{ xLabel() }} {{ r.xText }}.
+        @for (row of r.rows; track row.label) {
+          {{ row.label }} {{ fmt(row.value, yFormat()) }}.
+        }
+      }
+    </p>
+    <div class="chart-actions">
+      <details class="chart-table">
+        <summary>Data table</summary>
+        <table tabindex="0" [attr.aria-label]="caption() + ', data table'">
+          <thead>
+            <tr>
+              <th scope="col">{{ xLabel() }}</th>
+              @for (s of series(); track s.id) {
+                <th scope="col">{{ s.label }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of tableRows(); track row.x) {
+              <tr>
+                <th scope="row">{{ row.x }}</th>
+                @for (v of row.ys; track $index) {
+                  <td>{{ v }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </details>
+      <button type="button" class="chart-btn" (click)="exportPng()">Download PNG</button>
+    </div>
+  } @else {
+    <p class="chart-empty">{{ empty() }}</p>
+  }
+</figure>

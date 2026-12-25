@@ -121,7 +121,11 @@ export class Navbar implements AfterViewInit, OnDestroy {
 
   private scrollElementIntoView(linkId: string): void {
     const behavior = this.prefersReducedMotion() ? 'auto' : 'smooth';
-    document.getElementById(linkId)?.scrollIntoView({ behavior });
+    const section = document.getElementById(linkId);
+    if (!section) return;
+    section.scrollIntoView({ behavior });
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
   }
 
   private prefersReducedMotion(): boolean {

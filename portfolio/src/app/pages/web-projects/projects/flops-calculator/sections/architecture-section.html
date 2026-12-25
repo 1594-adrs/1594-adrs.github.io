@@ -1,0 +1,353 @@
+<section class="section" id="architecture" aria-labelledby="arch-h">
+  <h2 class="section-heading" id="arch-h" tabindex="-1">
+    Architecture: FLOPs per component, training against inference, memory
+  </h2>
+  <p class="lead">
+    6ND counts parameters only. Counting each matrix product adds attention over the context and the
+    output head; inference splits into a compute-bound prefill and a decode that is usually limited
+    by memory bandwidth.
+  </p>
+
+  <div class="fields model">
+    <label class="field">
+      Model
+      <select (change)="loadPreset($any($event.target).value)">
+        @for (p of presets; track p.id) {
+          <option [value]="p.id" [selected]="p.id === fs.state().presetId">{{ p.name }}</option>
+        }
+        <option value="custom" [disabled]="true" [selected]="fs.state().presetId === 'custom'">
+          Custom (edited)
+        </option>
+      </select>
+    </label>
+  </div>
+  <details class="fold">
+    <summary>
+      Edit layers, heads and sizes
+      <small
+        >{{ fs.state().arch.layers }} layers, width {{ fs.state().arch.dModel }}, context
+        {{ fs.state().arch.context }}</small
+      >
+    </summary>
+    <div class="fields">
+      @for (f of fields; track f.key) {
+        <label class="field">
+          {{ f.label }}
+          <input
+            class="num"
+            type="number"
+            min="1"
+            step="1"
+            [value]="fs.state().arch[f.key]"
+            (change)="setField(f.key, $any($event.target).value)"
+          />
+        </label>
+      }
+      <label class="field">
+        Feed-forward type
+        <select
+          [value]="fs.state().arch.ffnType"
+          (change)="setArch({ ffnType: $any($event.target).value })"
+        >
+          <option value="swiglu">SwiGLU (3 matrices)</option>
+          <option value="gelu">GeLU (2 matrices)</option>
+        </select>
+      </label>
+      <label class="choice">
+        <input
+          type="checkbox"
+          [checked]="fs.state().arch.tiedEmbeddings"
+          (change)="setArch({ tiedEmbeddings: $any($event.target).checked })"
+        />
+        Tied input and output embeddings
+      </label>
+    </div>
+  </details>
+  @if (fs.state().arch.moe; as m) {
+    <p class="note">
+      Mixture of experts: {{ m.experts }} experts, {{ m.active }} active{{
+        m.shared ? ', ' + m.shared + ' shared' : ''
+      }}, expert FFN {{ m.expertFfn
+      }}{{ m.denseLayers ? ', first ' + m.denseLayers + ' layers dense' : '' }}.
+    </p>
+  }
+  @if (fs.state().arch.mla) {
+    <p class="note">
+      Multi-head latent attention: the KV cache stores a compressed latent instead of keys and
+      values.
+    </p>
+  }
+  @if (preset(); as p) {
+    <p class="note">Source: {{ p.source }}.{{ p.note ? ' ' + p.note : '' }}</p>
+  }
+
+  <dl class="stats">
+    <div class="stat">
+      <dt>Total parameters</dt>
+      <dd>{{ count(fs.params().total) }}</dd>
+      <small>Memory scales with this</small>
+    </div>
+    <div class="stat">
+      <dt>Active per token</dt>
+      <dd>{{ count(fs.params().active) }}</dd>
+      <small>Compute scales with this</small>
+    </div>
+    <div class="stat">
+      <dt>Embeddings</dt>
+      <dd>{{ count(fs.params().embedding) }}</dd>
+    </div>
+  </dl>
+  <button type="button" class="btn-s" (click)="usePlan()">Use this model in the plan</button>
+
+  <h3>Training FLOPs for D = {{ count(fs.plan().D) }} tokens</h3>
+  <fieldset class="segmented">
+    <legend>Attention counting</legend>
+    <label class="choice"
+      ><input
+        type="radio"
+        name="attn"
+        [checked]="fs.state().attention === 'full'"
+        (change)="fs.patch({ attention: 'full' })"
+      />Full sequence (PaLM, Megatron, MFU convention)</label
+    >
+    <label class="choice"
+      ><input
+        type="radio"
+        name="attn"
+        [checked]="fs.state().attention === 'causal'"
+        (change)="fs.patch({ attention: 'causal' })"
+      />Causal half (Kaplan)</label
+    >
+  </fieldset>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training FLOPs by component">
+    <table class="data">
+      <caption class="sr-only">
+        Training FLOPs by component
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Component</th>
+          <th scope="col">FLOP</th>
+          <th scope="col">Share</th>
+          <th scope="col"><span class="sr-only">Bar</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of termRows(); track t.key) {
+          <tr>
+            <th scope="row">{{ t.label }}</th>
+            <td>{{ sci(t.flops) }}</td>
+            <td>{{ percent(t.share) }}</td>
+            <td class="bar-cell"><span class="bar" [style.width.%]="t.share * 100"></span></td>
+          </tr>
+        }
+        <tr class="total">
+          <th scope="row">Model FLOPs (forward + backward)</th>
+          <td>{{ sci(fs.training().model) }}</td>
+          <td colspan="2">{{ sci(fs.training().ratio, 3) }}× 6ND</td>
+        </tr>
+        <tr>
+          <th scope="row">6ND with active parameters</th>
+          <td>{{ sci(fs.training().sixND) }}</td>
+          <td colspan="2"></td>
+        </tr>
+        <tr>
+          <th scope="row">Hardware FLOPs with full recomputation</th>
+          <td>{{ sci(fs.training().withRecompute) }}</td>
+          <td colspan="2">one extra forward pass</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    Per token: forward 2 FLOPs per weight, backward twice the forward. The input embedding is a
+    lookup and costs no FLOPs; norms, softmax and activations are left out, as in every published
+    formula.
+  </p>
+
+  <h3>Inference</h3>
+  <div class="fields">
+    <app-quantity-input
+      label="Prompt tokens"
+      [value]="fs.state().prompt"
+      [integer]="true"
+      [min]="1"
+      [max]="1e8"
+      (valueChange)="fs.patch({ prompt: $event })"
+    />
+    <app-quantity-input
+      label="Generated tokens"
+      [value]="fs.state().generated"
+      [integer]="true"
+      [min]="1"
+      [max]="1e8"
+      (valueChange)="fs.patch({ generated: $event })"
+    />
+    <app-quantity-input
+      label="Concurrent sequences (batch)"
+      [value]="fs.state().batch"
+      [integer]="true"
+      [min]="1"
+      [max]="1e5"
+      (valueChange)="fs.patch({ batch: $event })"
+    />
+    <label class="field">
+      Weight and cache precision
+      <select
+        [value]="fs.state().inferencePrecision"
+        (change)="fs.patch({ inferencePrecision: $any($event.target).value })"
+      >
+        <option value="fp32">FP32 (4 bytes)</option>
+        <option value="bf16">BF16 (2 bytes)</option>
+        <option value="fp8">FP8 (1 byte)</option>
+        <option value="int4">4-bit (0.5 bytes)</option>
+      </select>
+    </label>
+  </div>
+
+  <h3>Training and inference side by side, per sequence</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training and inference compared">
+    <table class="data">
+      <caption class="sr-only">
+        Training and inference side by side, per sequence
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col"></th>
+          <th scope="col">FLOP</th>
+          <th scope="col">Per token</th>
+          <th scope="col">Usually limited by</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Training (per token)</th>
+          <td>{{ sci(fs.training().model / fs.plan().D) }}</td>
+          <td>≈ 6N</td>
+          <td>Compute</td>
+        </tr>
+        <tr>
+          <th scope="row">Prefill, {{ count(fs.state().prompt) }} tokens</th>
+          <td>{{ sci(fs.inference().prefill) }}</td>
+          <td>{{ sci(fs.inference().prefill / fs.state().prompt) }}</td>
+          <td>Compute</td>
+        </tr>
+        <tr>
+          <th scope="row">Decode, {{ count(fs.state().generated) }} tokens</th>
+          <td>{{ sci(fs.inference().decode) }}</td>
+          <td>{{ sci(fs.inference().decodePerToken) }} (2N = {{ sci(fs.inference().twoN) }})</td>
+          <td>{{ fs.decode().memoryBound ? 'Memory bandwidth' : 'Compute' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <dl class="stats">
+    <div class="stat">
+      <dt>Weights</dt>
+      <dd>{{ bytes(fs.inferMemory().weights) }}</dd>
+    </div>
+    <div class="stat">
+      <dt>KV cache</dt>
+      <dd>{{ bytes(fs.inferMemory().kvCache) }}</dd>
+      <small
+        >{{ count(fs.state().prompt + fs.state().generated) }} tokens ×
+        {{ fs.state().batch }}</small
+      >
+    </div>
+    <div class="stat">
+      <dt>Inference total</dt>
+      <dd>{{ bytes(fs.inferMemory().total) }}</dd>
+      <small [class.bad]="!fs.memoryFits()"
+        >{{ fs.memoryFits() ? 'Fits' : 'Does not fit' }} in one {{ fs.accelerator().name }} ({{
+          bytes(fs.accelerator().memoryBytes)
+        }})</small
+      >
+    </div>
+    <div class="stat">
+      <dt>Decode step, lower bound</dt>
+      <dd>{{ duration(fs.decode().stepSeconds) }}</dd>
+      <small
+        >compute {{ duration(fs.decode().computeSeconds) }}, memory
+        {{ duration(fs.decode().memorySeconds) }}</small
+      >
+    </div>
+  </dl>
+  <p class="note">
+    Runtime buffers and fragmentation add more; the often-quoted +20% is a rule of thumb without a
+    primary source.
+  </p>
+
+  <app-log-chart
+    [caption]="
+      'Decode throughput against batch size on one ' + fs.accelerator().name + ' (roofline bound)'
+    "
+    xLabel="Concurrent sequences"
+    yLabel="Tokens per second"
+    [yLog]="true"
+    xFormat="plain"
+    yFormat="count"
+    [series]="throughput()"
+    [lines]="batchLine()"
+    fileName="decode-roofline"
+  />
+
+  <h3>Training memory per model replica</h3>
+  <div class="fields">
+    <label class="field">
+      Activation recomputation
+      <select
+        [value]="fs.state().recompute"
+        (change)="fs.patch({ recompute: $any($event.target).value })"
+      >
+        <option value="none">None</option>
+        <option value="selective">Selective (attention only)</option>
+        <option value="full">Full</option>
+      </select>
+    </label>
+    <app-quantity-input
+      label="Micro-batch (sequences)"
+      [value]="fs.state().microBatch"
+      [integer]="true"
+      [min]="1"
+      [max]="1e4"
+      (valueChange)="fs.patch({ microBatch: $event })"
+    />
+  </div>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Training memory by component">
+    <table class="data">
+      <caption class="sr-only">
+        Training memory by component
+      </caption>
+      <tbody>
+        <tr>
+          <th scope="row">Weights, BF16 (2 B/param)</th>
+          <td>{{ bytes(fs.trainMemory().weights) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Gradients, BF16 (2 B/param)</th>
+          <td>{{ bytes(fs.trainMemory().gradients) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Adam state and FP32 master weights (12 B/param)</th>
+          <td>{{ bytes(fs.trainMemory().optimizer) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">
+            Activations, {{ fs.state().arch.context }} tokens × {{ fs.state().microBatch }}
+          </th>
+          <td>{{ bytes(fs.trainMemory().activations) }}</td>
+        </tr>
+        <tr class="total">
+          <th scope="row">Total before sharding</th>
+          <td>{{ bytes(fs.trainMemory().total) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    Rajbhandari et al. 2019 (ZeRO) for the 16 bytes per parameter; ZeRO-3 divides them by the number
+    of devices. Activations: Korthikanti et al. 2022, Eq. 1, derived for GPT-style blocks, so
+    approximate for SwiGLU or grouped attention.
+  </p>
+</section>

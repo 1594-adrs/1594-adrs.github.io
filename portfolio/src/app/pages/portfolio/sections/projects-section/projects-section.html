@@ -47,17 +47,6 @@
             <span class="card-filename">{{ project.title | lowercase }}.proj</span>
           </div>
 
-          @if (project.imageUrl) {
-            <div class="project-image">
-              <img
-                [ngSrc]="project.imageUrl"
-                [alt]="project.imageAlt ?? ''"
-                width="640"
-                height="360"
-              />
-            </div>
-          }
-
           <div class="project-content">
             <h3 class="project-title">{{ project.title }}</h3>
             <p class="project-description">{{ project.description }}</p>
@@ -79,18 +68,6 @@
                 <app-icon name="github" />
                 Code
               </a>
-              @if (project.liveUrl) {
-                <a
-                  class="btn btn-live"
-                  [href]="project.liveUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  [attr.aria-label]="'Open live demo of ' + project.title"
-                >
-                  <app-icon name="terminal" />
-                  Live Demo
-                </a>
-              }
             </div>
           </div>
         </article>

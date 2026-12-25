@@ -1,0 +1,279 @@
+<section class="section" id="budget" aria-labelledby="budget-h">
+  <h2 class="section-heading" id="budget-h" tabindex="-1">
+    Compute budget and Chinchilla allocation
+  </h2>
+  <p class="lead">
+    Give one quantity and get the other two from a scaling law, assuming training compute C = 6ND (N
+    parameters, D tokens). Every number below is an estimate from a fit to small runs; the warnings
+    say when it is an extrapolation.
+  </p>
+
+  <fieldset class="segmented">
+    <legend>What do you know?</legend>
+    @for (m of modes; track m.id) {
+      <label class="choice">
+        <input
+          type="radio"
+          name="plan-mode"
+          [value]="m.id"
+          [checked]="fs.state().mode === m.id"
+          (change)="setMode(m.id)"
+        />
+        {{ m.label }}
+      </label>
+    }
+  </fieldset>
+  <div class="fields inputs">
+    @switch (fs.state().mode) {
+      @case ('compute') {
+        <app-quantity-input
+          label="Training compute (FLOP)"
+          [value]="fs.state().compute"
+          [min]="1e10"
+          [max]="1e35"
+          unit="FLOP"
+          (valueChange)="fs.patch({ compute: $event })"
+        />
+      }
+      @case ('params') {
+        <app-quantity-input
+          label="Parameters N"
+          [value]="fs.state().params"
+          [min]="1e3"
+          [max]="1e16"
+          unit="parameters"
+          (valueChange)="fs.patch({ params: $event })"
+        />
+      }
+      @case ('tokens') {
+        <app-quantity-input
+          label="Training tokens D"
+          [value]="fs.state().tokens"
+          [min]="1e3"
+          [max]="1e18"
+          unit="tokens"
+          (valueChange)="fs.patch({ tokens: $event })"
+        />
+      }
+      @case ('manual') {
+        <app-quantity-input
+          label="Parameters N"
+          [value]="fs.state().params"
+          [min]="1e3"
+          [max]="1e16"
+          unit="parameters"
+          (valueChange)="fs.patch({ params: $event })"
+        />
+        <app-quantity-input
+          label="Training tokens D"
+          [value]="fs.state().tokens"
+          [min]="1e3"
+          [max]="1e18"
+          unit="tokens"
+          (valueChange)="fs.patch({ tokens: $event })"
+        />
+      }
+    }
+    <label class="field">
+      Scaling law
+      <select (change)="fs.patch({ lawId: $any($event.target).value })">
+        @for (l of laws; track l.id) {
+          <option [value]="l.id" [selected]="l.id === fs.state().lawId">
+            {{ l.name }}{{ l.status === 'heuristic' ? ' (heuristic)' : '' }}
+          </option>
+        }
+      </select>
+    </label>
+  </div>
+
+  <dl class="stats key" aria-live="polite">
+    <div class="stat">
+      <dt>Parameters N</dt>
+      <dd>{{ count(fs.plan().N) }}</dd>
+      @if (fs.allocationBand(); as b) {
+        @if (fs.state().mode === 'compute') {
+          <small>95%: {{ count(b.N.low) }} – {{ count(b.N.high) }}</small>
+        }
+      }
+    </div>
+    <div class="stat">
+      <dt>Training tokens D</dt>
+      <dd>{{ count(fs.plan().D) }}</dd>
+      @if (fs.allocationBand(); as b) {
+        @if (fs.state().mode === 'compute') {
+          <small>95%: {{ count(b.D.low) }} – {{ count(b.D.high) }}</small>
+        }
+      }
+    </div>
+    <div class="stat">
+      <dt>Training compute C = 6ND</dt>
+      <dd>{{ sci(fs.plan().C) }} FLOP</dd>
+    </div>
+    <div class="stat">
+      <dt>Tokens per parameter</dt>
+      <dd>{{ sci(fs.plan().D / fs.plan().N, 2) }}</dd>
+      @if (fs.allocationBand(); as b) {
+        @if (fs.state().mode === 'compute') {
+          <small>95%: {{ sci(b.ratio.low, 2) }} – {{ sci(b.ratio.high, 2) }}</small>
+        }
+      }
+    </div>
+    <div class="stat">
+      <dt>Predicted loss</dt>
+      <dd>{{ fs.planLoss() > 0 ? sci(fs.planLoss(), 3) : 'not defined' }}</dd>
+      @if (fs.planLossBand(); as b) {
+        <small>95%: {{ sci(b.low, 3) }} – {{ sci(b.high, 3) }} nats/token</small>
+      } @else if (!(fs.planLoss() > 0)) {
+        <small>This law only gives an allocation</small>
+      }
+    </div>
+  </dl>
+
+  @if (fs.planIssues().length) {
+    <div class="warn" role="status">
+      <strong>Extrapolation.</strong> {{ fs.law().name }} was fitted on smaller runs:
+      <ul>
+        @for (i of fs.planIssues(); track i.variable) {
+          <li>{{ issueText(i) }}</li>
+        }
+      </ul>
+      Treat the result as a scenario, not a prediction.
+    </div>
+  }
+  @if (fs.edited()) {
+    <p class="warn" role="status">
+      You edited this law’s coefficients, so its uncertainty band is hidden.
+    </p>
+  } @else if (!fs.hasBand()) {
+    <p class="note">
+      {{ fs.law().name }} publishes no uncertainty; the spread between laws below is the honest
+      error bar.
+    </p>
+  }
+
+  <h3 id="laws" tabindex="-1">All laws, same question</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="All laws compared">
+    <table class="data">
+      <caption class="sr-only">
+        Allocation under every law{{
+          fs.state().mode === 'manual' ? ' at your budget' : ''
+        }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Law</th>
+          <th scope="col">N</th>
+          <th scope="col">D</th>
+          <th scope="col">Tokens / param</th>
+          <th scope="col">Loss of your plan</th>
+          <th scope="col">In fitted range</th>
+          <th scope="col">Type</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of fs.comparison(); track row.id) {
+          <tr [class.selected]="row.id === fs.state().lawId">
+            <th scope="row">
+              <label class="law-pick">
+                <input
+                  type="radio"
+                  name="law-pick"
+                  [checked]="row.id === fs.state().lawId"
+                  (change)="fs.patch({ lawId: row.id })"
+                />
+                <span class="dot" [style.background]="colorOf(row.id)"></span>{{ row.name }}
+              </label>
+            </th>
+            <td>{{ count(row.alloc.N) }}</td>
+            <td>{{ count(row.alloc.D) }}</td>
+            <td>{{ sci(row.alloc.D / row.alloc.N, 2) }}</td>
+            <td>{{ row.planLoss > 0 ? sci(row.planLoss, 3) : '—' }}</td>
+            <td [class.bad]="row.outOfRange">{{ row.outOfRange ? 'No' : 'Yes' }}</td>
+            <td>
+              <span class="badge" [class]="row.status">{{ row.status }}</span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    @if (fs.state().mode === 'manual') {
+      With both N and D given, each row shows that law’s optimum for your budget.
+    }
+    Losses come from different datasets and tokenizers and can only be compared within one row’s
+    law.
+  </p>
+
+  <app-log-chart
+    caption="Compute-optimal parameters for each budget, with the published runs for comparison"
+    xLabel="Training compute (FLOP)"
+    yLabel="Parameters N"
+    [yLog]="true"
+    yFormat="count"
+    [series]="chartSeries()"
+    [bands]="chartBands()"
+    [regions]="regions()"
+    [lines]="planLine()"
+    [markers]="markers"
+    fileName="compute-optimal-parameters"
+  />
+
+  <h3 id="demand" tabindex="-1">Inference demand and limited data</h3>
+  <div class="grid">
+    <div class="panel">
+      <app-quantity-input
+        label="Tokens the model will serve in its lifetime (0 = ignore)"
+        [value]="fs.state().inferenceTokens"
+        [allowZero]="true"
+        [min]="1"
+        [max]="1e20"
+        (valueChange)="fs.patch({ inferenceTokens: $event })"
+      />
+      @if (fs.inferenceOptimum(); as r) {
+        <p class="result">
+          Same loss ({{ sci(r.targetLoss, 3) }}) for less total compute:
+          <strong>{{ count(r.N) }}</strong> parameters on <strong>{{ count(r.D) }}</strong> tokens
+          ({{ sci(r.D / r.N, 2) }} per parameter). Training plus inference drops from
+          {{ sci(r.referenceTotal) }} to {{ sci(r.optimalTotal) }} FLOP,
+          {{ percent(r.reduction) }} less.
+        </p>
+        <p class="note">
+          Sardana et al. 2024: minimise 6ND + 2N·D_inf at fixed loss. They warn that fits overstate
+          the gains beyond ~100 tokens per parameter.
+        </p>
+      } @else if (fs.state().inferenceTokens > 0) {
+        <p class="note">Needs a law with a loss formula (Epoch, Chinchilla or Muennighoff).</p>
+      }
+    </div>
+    <div class="panel">
+      <app-quantity-input
+        label="Unique tokens available (0 = unlimited)"
+        [value]="fs.state().uniqueTokens"
+        [allowZero]="true"
+        [min]="1"
+        [max]="1e20"
+        (valueChange)="fs.patch({ uniqueTokens: $event })"
+      />
+      @if (fs.dataConstraint(); as r) {
+        <p class="result">
+          {{ sci(r.epochs, 3) }} epochs. Effective data {{ count(r.effectiveTokens) }} of
+          {{ count(fs.plan().D) }} processed; loss {{ sci(r.loss, 3) }} instead of
+          {{ sci(r.freshLoss, 3) }} with fresh data.
+        </p>
+        @if (r.epochs > 60) {
+          <p class="warn" role="status">
+            Beyond about 16 epochs repeated tokens are worth little; the law was fitted up to a few
+            hundred.
+          </p>
+        }
+        <p class="note">
+          Muennighoff et al. 2023, R*_D = 15.4, R*_N = 5.3, fitted on C4 with their own base law;
+          applied to other laws it is an assumption.
+        </p>
+      } @else if (fs.state().uniqueTokens > 0) {
+        <p class="note">Needs a law with a loss formula (Epoch, Chinchilla or Muennighoff).</p>
+      }
+    </div>
+  </div>
+</section>

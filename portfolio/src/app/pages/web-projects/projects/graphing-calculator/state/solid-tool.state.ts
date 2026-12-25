@@ -100,6 +100,7 @@ export class SolidToolState implements OnDestroy {
   private boundsTyped = false;
   private slowCompute = false;
   private lastResult: SolidResult | null = null;
+  private lastSpec: SolidSpec | null = null;
   private settledSpec = signal<SolidSpec | null>(null);
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -224,6 +225,7 @@ export class SolidToolState implements OnDestroy {
   result = computed<SolidResult | null>(() => {
     const spec = this.spec();
     if (!spec || this.staticIssues().some((i) => i.severity === 'error')) {
+      this.lastSpec = null;
       return (this.lastResult = null);
     }
     if (this.slowCompute && spec !== this.settledSpec()) {
@@ -233,8 +235,12 @@ export class SolidToolState implements OnDestroy {
     const start = performance.now();
     const result = computeSolid(spec);
     this.slowCompute = this.isBrowser && performance.now() - start > SLOW_COMPUTE_MS;
+    this.lastSpec = spec;
     return (this.lastResult = result);
   });
+
+  /** The spec `result` was computed from: its pieces index these curves, not the ones in `spec`. */
+  resultSpec = computed<SolidSpec | null>(() => (this.result() ? this.lastSpec : this.spec()));
 
   private scheduleSettle(spec: SolidSpec): void {
     if (this.settleTimer !== null) clearTimeout(this.settleTimer);

@@ -45,6 +45,7 @@ const LASTMOD_SOURCES = {
   '/': ['src/app/pages/portfolio', 'src/app/shared/data'],
   '/web-projects/': ['src/app/pages/web-projects'],
   '/web-projects/calculator/': ['src/app/pages/web-projects/projects/graphing-calculator'],
+  '/web-projects/flops-calculator/': ['src/app/pages/web-projects/projects/flops-calculator'],
   '/cv/': ['public/cv'],
 };
 

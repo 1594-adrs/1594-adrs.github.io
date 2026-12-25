@@ -1,0 +1,22 @@
+.bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+.bar {
+  display: block;
+  height: 10px;
+  background: var(--color-secondary);
+  min-width: 1px;
+}
+app-log-chart {
+  margin-top: 1.5rem;
+}
+.fold {
+  margin: 0 0 1rem;
+}
+.fold .fields {
+  margin-top: 0.75rem;
+}
+.model {
+  max-width: 24rem;
+}

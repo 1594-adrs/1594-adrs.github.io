@@ -274,6 +274,11 @@
 
   .nav-menu-panel.active {
     grid-template-rows: 1fr;
+    max-height: calc(100dvh - var(--nav-height));
+  }
+
+  .nav-menu-panel.active .nav-menu-inner {
+    overflow-y: auto;
   }
 
   /* Single grid child so the 0fr row collapses everything (links + socials). */
