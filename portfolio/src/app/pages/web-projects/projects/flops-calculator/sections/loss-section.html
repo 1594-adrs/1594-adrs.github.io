@@ -1,0 +1,84 @@
+<section class="section" id="loss" aria-labelledby="loss-h">
+  <h2 class="section-heading" id="loss-h" tabindex="-1">
+    Loss curves and the coefficients behind them
+  </h2>
+  <p class="lead">
+    Approximate pre-training loss in nats per token, L(N, D) = E + A/N<sup>α</sup> + B/D<sup>β</sup>
+    for the Chinchilla family. Shaded columns mark where the law was never measured. Absolute losses
+    depend on the data and tokenizer: compare the shape of different laws, not their level.
+  </p>
+
+  <div class="grid controls">
+    <label class="field">
+      Horizontal axis
+      <select [value]="axis()" (change)="axis.set($any($event.target).value)">
+        <option value="compute">Compute (optimal allocation)</option>
+        <option value="params">Parameters, tokens fixed at your plan</option>
+        <option value="tokens">Tokens, parameters fixed at your plan</option>
+      </select>
+    </label>
+    <label class="choice">
+      <input
+        type="checkbox"
+        [checked]="overlay()"
+        (change)="overlay.set($any($event.target).checked)"
+      />
+      Overlay the other laws with a loss formula
+    </label>
+  </div>
+
+  @if (canPlot()) {
+    <app-log-chart
+      [caption]="'Predicted loss against ' + xLabel().toLowerCase()"
+      [xLabel]="xLabel()"
+      yLabel="Loss (nats/token)"
+      [xFormat]="axis() === 'compute' ? 'sci' : 'count'"
+      [series]="series()"
+      [bands]="bands()"
+      [regions]="regions()"
+      [markers]="markers()"
+      [yDomain]="yDomain()"
+      fileName="loss-curve"
+    />
+  } @else {
+    <p class="warn" role="status">
+      {{ fs.law().name }} only gives the optimal split of a budget, not a loss. Choose the Epoch
+      replication, a Chinchilla fit, Kaplan or Muennighoff to see curves.
+    </p>
+  }
+
+  <h3>Coefficients of {{ fs.law().name }}</h3>
+  <p class="note">
+    Source:
+    <a [href]="fs.law().url" target="_blank" rel="noopener noreferrer">{{ fs.law().source }}</a>.
+    {{ fs.law().basis }}
+  </p>
+  <div class="coefs">
+    @for (c of coefficients(); track c.key) {
+      <label class="field">
+        {{ c.label }}{{ c.changed ? ' (published ' + sci(c.original, 5) + ')' : '' }}
+        <input
+          class="num"
+          type="number"
+          step="any"
+          min="0"
+          [value]="c.value"
+          (change)="setCoefficient(c.key, $any($event.target).value)"
+        />
+      </label>
+    }
+  </div>
+  <button
+    type="button"
+    class="btn-s"
+    [disabled]="!fs.edited()"
+    (click)="fs.clearOverrides(fs.state().lawId)"
+  >
+    Restore published values
+  </button>
+  <p class="note">
+    Edits apply everywhere in the calculator and travel in the share link. The Epoch uncertainty
+    band only exists for the published values: it comes from refitting their data, not from these
+    numbers.
+  </p>
+</section>

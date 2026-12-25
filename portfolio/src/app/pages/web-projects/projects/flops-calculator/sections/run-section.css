@@ -1,0 +1,24 @@
+.assumptions {
+  margin: 1rem 0;
+}
+.assumptions summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}
+.presets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.ruler {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-family);
+  margin-bottom: 1rem;
+}

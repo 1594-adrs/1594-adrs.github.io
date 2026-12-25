@@ -1,0 +1,16 @@
+.bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+.bar {
+  display: block;
+  height: 8px;
+  background: var(--color-secondary);
+  min-width: 1px;
+}
+fieldset {
+  margin-bottom: 0.75rem;
+}
+app-log-chart {
+  margin-top: 1rem;
+}

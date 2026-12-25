@@ -1,0 +1,74 @@
+<div class="page">
+  <header class="intro">
+    <a routerLink="/web-projects" class="back">&lt; Web projects</a>
+    <h1>FLOPs and scaling-law calculator</h1>
+    <p class="lead">
+      How much compute does a language model need, how big should it be, how long will it train and
+      what will it cost? Estimates from published scaling laws, with their uncertainty and the range
+      where they were measured.
+    </p>
+    <div class="actions">
+      <span class="label" id="examples-label">Load a real run:</span>
+      <div class="buttons" role="group" aria-labelledby="examples-label">
+        @for (e of examples; track e.id) {
+          <button type="button" class="btn-s" [title]="e.summary" (click)="loadExample(e.id)">
+            {{ e.label }}
+          </button>
+        }
+      </div>
+      <div class="buttons">
+        <button type="button" class="btn-s primary" (click)="startTour()">
+          Guided tour: Llama 3.1 405B
+        </button>
+        <button type="button" class="btn-s" (click)="copyLink()">
+          Copy link to this calculation
+        </button>
+        <button type="button" class="btn-s" (click)="reset()">Reset</button>
+      </div>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite">{{ status() }}</p>
+    @if (status()) {
+      <p class="status" aria-hidden="true">{{ status() }}</p>
+    }
+  </header>
+
+  <nav class="toc" aria-label="Calculator sections">
+    @for (s of sections; track s.id) {
+      <a [href]="'#' + s.id" (click)="$event.preventDefault(); goTo(s.id)">{{ s.label }}</a>
+    }
+  </nav>
+  @if (tourStep() !== null) {
+    <aside class="tour" aria-labelledby="tour-h" aria-live="polite">
+      <p class="tour-count">Step {{ tourStep()! + 1 }} of {{ tour.length }}</p>
+      <h2 id="tour-h">{{ tour[tourStep()!].title }}</h2>
+      <p>{{ tour[tourStep()!].body }}</p>
+      <div class="buttons">
+        <button
+          type="button"
+          class="btn-s"
+          [disabled]="tourStep() === 0"
+          (click)="showStep(tourStep()! - 1)"
+        >
+          Previous
+        </button>
+        @if (tourStep()! < tour.length - 1) {
+          <button type="button" class="btn-s primary" (click)="showStep(tourStep()! + 1)">
+            Next
+          </button>
+        } @else {
+          <button type="button" class="btn-s primary" (click)="endTour()">Finish</button>
+        }
+        <button type="button" class="btn-s" (click)="endTour()">Close tour</button>
+      </div>
+    </aside>
+  }
+
+  <main>
+    <app-budget-section />
+    <app-loss-section />
+    <app-architecture-section />
+    <app-run-section />
+    <app-learning-rate-section />
+    <app-method-section />
+  </main>
+</div>

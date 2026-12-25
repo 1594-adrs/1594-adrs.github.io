@@ -98,4 +98,4 @@ export interface PageMeta {
   noindex?: boolean;
 }
 
-export type PageKey = 'home' | 'webProjects' | 'calculator' | 'notFound';
+export type PageKey = 'home' | 'webProjects' | 'calculator' | 'flopsCalculator' | 'notFound';

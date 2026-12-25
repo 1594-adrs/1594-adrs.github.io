@@ -22,6 +22,14 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'web-projects/flops-calculator',
+    data: { meta: 'flopsCalculator' },
+    loadComponent: () =>
+      import('./pages/web-projects/projects/flops-calculator/flops-calculator').then(
+        (m) => m.FlopsCalculator,
+      ),
+  },
+  {
     path: '404',
     data: { meta: 'notFound' },
     loadComponent: () =>
