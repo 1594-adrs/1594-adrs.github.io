@@ -237,8 +237,8 @@ describe('asymptote-detector: piecewise if()', () => {
     };
 
     it.each([
-      ['1/x', 'x >= 0.001'],
-      ['1/x', '0.001 < x < 5'],
+      ['1/x', 'x >= 0.0001'],
+      ['1/x', '0.0001 < x < 5'],
     ])('drops the finite steep edge of %s {%s}', (body, cond) => {
       expect(verticals(body, cond, false).length).toBeGreaterThan(0);
       expect(verticals(body, cond)).toEqual([]);
@@ -358,4 +358,23 @@ describe('vertical asymptotes vs double overflow', () => {
     expect(verticals('1/x^2', -10, 10).map((v) => Math.abs(v) < 1e-9)).toEqual([true]);
     expect(verticals('1/(x-1)^2', -7, 13)).toEqual([1]);
   });
+
+  it.each([
+    ['sqrt(x)-0.1', -10, 10],
+    ['sqrt(x)-0.2', -10, 10],
+    ['sqrt(x-2)-0.1', -10, 10],
+    ['sqrt(x)-0.1', -1, 1],
+    ['sqrt(x)-0.1', -100, 100],
+    ['x^(1/3)-0.1', -10, 10],
+    ['x^(1/4)-0.1', -10, 10],
+  ])('draws none where the curve ends at a finite value: %s on [%d, %d]', (s, lo, hi) => {
+    expect(verticals(s, lo, hi)).toEqual([]);
+  });
+
+  it.each(['ln(x)', 'ln(x)+5', 'sqrt(-ln(x))', '1/sqrt(x)-3', 'x^(-0.2)', '1/ln(x+1)'])(
+    'keeps the slow-growing asymptote of %s at 0',
+    (s) => {
+      expect(verticals(s, -10, 10)).toContainEqual(expect.closeTo(0, 6));
+    },
+  );
 });

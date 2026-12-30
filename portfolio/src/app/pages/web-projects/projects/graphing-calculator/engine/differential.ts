@@ -184,6 +184,8 @@ export function checkedDerivative(g: Fn1, a: number, s: number): number {
       (3 * g0 - 4 * g(a - h) + g(a - 2 * h)) / (2 * h),
     ];
   });
+  // Near the end of the domain the wide offsets fall outside it; the finer ones still decide.
+  while (sides.length > 1 && sides[0].some(Number.isNaN)) sides.shift();
   if (sides.some(([r, l]) => Number.isNaN(r) || Number.isNaN(l))) return NaN;
   const close = (p: number, q: number) =>
     Math.abs(p - q) <= AGREE * Math.max(1, Math.abs(p), Math.abs(q));

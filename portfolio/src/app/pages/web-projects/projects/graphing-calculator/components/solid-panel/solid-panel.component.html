@@ -77,6 +77,9 @@
     @if (state.fieldErrors().b) {
       <p id="solid-b-error" class="field-error" role="alert">{{ state.fieldErrors().b }}</p>
     }
+    @if (limitNote(); as note) {
+      <p class="variable-readout" role="status">{{ note }}</p>
+    }
   </div>
 
   @if (state.method() === 'disk-washer' || state.method() === 'shell') {

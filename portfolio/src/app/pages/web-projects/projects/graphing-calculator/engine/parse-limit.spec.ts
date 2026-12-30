@@ -18,6 +18,19 @@ describe('parseLimitText', () => {
     expect(r.value).toBeCloseTo(expected, 10);
   });
 
+  it.each([
+    ['2e-1', 0.2],
+    ['2*e-1', 0.2],
+    ['3*e+2', 300],
+    ['1*e*6', 1e6],
+  ])('marks %s, read as scientific notation, as possibly Euler’s e', (text, value) => {
+    expect(parseLimitText(text)).toEqual({ value, invalid: false, ambiguousExponent: true });
+  });
+
+  it.each(['2', '1E6', '2*e', 'e-1', '2*e-x', 'pi/2'])('does not mark %s', (text) => {
+    expect(parseLimitText(text).ambiguousExponent).toBeUndefined();
+  });
+
   it('treats empty text as unset, not invalid', () => {
     expect(parseLimitText('  ')).toEqual({ value: null, invalid: false });
   });

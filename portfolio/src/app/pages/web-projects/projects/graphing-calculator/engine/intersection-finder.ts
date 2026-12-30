@@ -15,7 +15,7 @@ export function findIntersections(
   functions: Array<(x: number) => number>,
   a: number,
   b: number,
-  steps = 200,
+  steps = 500,
 ): IntersectionPoint[] {
   const sameX = 1e-6 * Math.abs(b - a);
   const intersections: IntersectionPoint[] = [];

@@ -1006,6 +1006,10 @@ class LatexParser {
     if (power && power.s === '-1' && Object.hasOwn(INVERSE_OF_POWER_MINUS_ONE, fname)) {
       return atom(`${INVERSE_OF_POWER_MINUS_ONE[fname]}(${args.join(',')})`);
     }
+    // Passed on as typed so that the parser rejects it instead of plotting the reciprocal.
+    if (power && power.s === '-1' && /^(sec|csc|cot)h?$/.test(fname)) {
+      return atom(`${fname}^-1(${args.join(',')})`);
+    }
     const call = atom(`${fname}(${args.join(',')})`);
     return power ? this.pow(call, power) : call;
   }

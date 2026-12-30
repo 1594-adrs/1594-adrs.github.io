@@ -275,7 +275,10 @@ function isGenuineVerticalAsymptote(fn: (x: number) => number, vx: number, dx: n
       }
     }
     const growthRatio = vals[vals.length - 1] / Math.max(vals[0], 1e-300);
-    if (monotonic && growthRatio > 1.5) return true;
+    // At 10x closer offsets ln grows by equal steps; a finite end like sqrt(x) - 0.1 by shrinking ones.
+    const [a, b, c] = vals.slice(-3);
+    const settles = c - b < 0.7 * (b - a);
+    if (monotonic && !settles && growthRatio > 1.5) return true;
   }
   return false;
 }

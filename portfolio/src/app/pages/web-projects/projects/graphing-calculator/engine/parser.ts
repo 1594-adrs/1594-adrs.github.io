@@ -591,7 +591,7 @@ class Parser {
           const inverse = INVERSE_OF_POWER_MINUS_ONE[name];
           if (power.type === 'NumberLiteral' && power.value === -1) {
             if (inverse) return { type: 'FunctionCall', name: inverse, arg };
-            if (name === 'sec' || name === 'csc' || name === 'cot') {
+            if (/^(sec|csc|cot)h?$/.test(name)) {
               throw new ParseError(
                 `${name}^-1 is not supported: use 1/${name}(…) for the reciprocal`,
               );

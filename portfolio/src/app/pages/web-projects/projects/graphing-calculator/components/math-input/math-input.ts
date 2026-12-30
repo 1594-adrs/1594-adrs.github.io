@@ -54,7 +54,7 @@ function endsExponent(key: string, exp: { base: string; text: string }): boolean
 
 /** Placeholder is LaTeX in MathLive: wrap plain text safely. */
 function placeholderLatex(text: string): string {
-  return text ? `\\text{${text.replace(/[\\{}$&#%_^~]/g, ' ')}}` : '';
+  return text ? `\\text{${text.replace(/\^2/g, '²').replace(/[\\{}$&#%_^~]/g, ' ')}}` : '';
 }
 
 @Component({

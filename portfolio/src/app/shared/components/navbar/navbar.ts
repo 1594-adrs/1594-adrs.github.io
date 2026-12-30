@@ -105,6 +105,14 @@ export class Navbar implements AfterViewInit, OnDestroy {
     }
   }
 
+  onFocusOut(event: FocusEvent) {
+    // A null target is a click on something unfocusable, which onDocumentClick handles.
+    const next = event.relatedTarget as Node | null;
+    if (next && !(event.currentTarget as HTMLElement).contains(next)) {
+      this.isMenuOpen.set(false);
+    }
+  }
+
   scrollToSection(linkId: string) {
     this.activeLink.set(linkId);
     this.isMenuOpen.set(false);
