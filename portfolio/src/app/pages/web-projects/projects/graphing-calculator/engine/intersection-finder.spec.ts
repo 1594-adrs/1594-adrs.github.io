@@ -182,6 +182,18 @@ describe('findIntersections wave-1 (H2, H26)', () => {
     expect(r.length).toBe(1);
     expect(r[0].functionIndices.sort()).toEqual([0, 1, 2]);
   });
+
+  it('curves that decay together do not meet at the edge of the view', () => {
+    const r = findIntersections([(x) => x * Math.exp(-x), (x) => Math.exp(-x)], -10, 40);
+    expect(r.map((p) => p.x)).toEqual([expect.closeTo(1, 9)]);
+  });
+
+  it.each([
+    [40, 255],
+    [60, 382],
+  ])('finds every crossing of sin(%dx) and cos(x) on [-10, 10]: %d', (k, count) => {
+    expect(findIntersections([(x) => Math.sin(k * x), Math.cos], -10, 10)).toHaveLength(count);
+  });
 });
 
 describe('findIntersections: piecewise jumps', () => {

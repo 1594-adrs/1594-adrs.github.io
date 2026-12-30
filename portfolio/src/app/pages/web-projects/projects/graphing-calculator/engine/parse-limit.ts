@@ -8,6 +8,8 @@ import { evalConstantExpression } from './evaluator';
 export interface ParsedLimit {
   value: number | null;
   invalid: boolean;
+  /** `value` reads a lowercase `e` as a power of ten (`2e-1` = 0.2), not as Euler's number. */
+  ambiguousExponent?: true;
 }
 
 /** Parses a limit/bound expression: try a plain float first, then a constant expression. */
@@ -20,7 +22,9 @@ export function parseLimitText(raw: string): ParsedLimit {
   // Strict: parseFloat would read `2*pi` as 2 and `1/3` as 1.
   const num = Number(trimmed);
   // Number() also reads Infinity, 1E999 and 0x/0b/0o literals, which the expression grammar rejects.
-  if (Number.isFinite(num) && !/[xXbBoO]/.test(trimmed)) return { value: num, invalid: false };
+  if (Number.isFinite(num) && !/[xXbBoO]/.test(trimmed)) {
+    return { value: num, invalid: false, ...(raw.includes('e') && { ambiguousExponent: true }) };
+  }
   try {
     return { value: evalConstantExpression(trimmed), invalid: false };
   } catch {

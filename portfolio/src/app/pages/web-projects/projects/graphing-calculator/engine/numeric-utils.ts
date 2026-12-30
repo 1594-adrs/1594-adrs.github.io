@@ -106,7 +106,8 @@ export const ROOT_RESIDUAL_REL = 1e-6;
  * - A run of samples within 1e-12 of k is one zero: bisected between its neighbours when they
  *   have opposite signs (an odd high-multiplicity zero like (x-1)^9), else refined as a touch.
  *   A run with two or more samples exactly on k is a flat stretch, reported once at its start; a
- *   function identically equal to k returns [].
+ *   function identically equal to k returns []. A run that fades toward k up to the edge of [a, b]
+ *   (e^-x) is a decay, not a zero.
  * - Touches - a local minimum of |fn - k| without a sign change - are refined by golden-section
  *   search on the signed difference: a minimum near 0 is a tangency (x^2 at 0), one through 0 is
  *   two zeros closer than the sample spacing ((x-1)(x-1.001)), each bisected.
@@ -187,6 +188,10 @@ export function findAxisCrossings(
     const dl = i > 0 ? d[i - 1] : NaN;
     const dr = j < steps ? d[j + 1] : NaN;
     if (dl * dr < 0) return addBisected(xs[i - 1], xs[j + 1]);
+    const zeros = d.slice(i, j + 1).filter((v) => v === 0).length;
+    // Decaying out of view (e^-x), exact zeros included when it underflows: no root.
+    const decays = zeros !== 1 && (d[i] !== 0 || d[j] !== 0);
+    if (j > i && (i === 0 || j === steps) && decays) return;
     const zero = d.slice(i, j + 1).indexOf(0);
     const twoSided = ok(dl) && ok(dr);
     if (zero >= 0 && !twoSided) {

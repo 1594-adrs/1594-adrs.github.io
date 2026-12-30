@@ -68,6 +68,25 @@ describe('numeric-utils (H22)', () => {
     expect(even.length).toBe(1);
     expect(even[0]).toBeCloseTo(1, 4);
   });
+
+  it.each<[string, number, number, number[]]>([
+    ['e^(-x^2)', -10, 10, []],
+    ['e^(-x^2)', -30, 30, []],
+    ['e^(-3x)', -10, 10, []],
+    ['e^(-x)', 0, 800, []],
+    ['sech(x)', -50, 50, []],
+    ['1/x^10', -20, 20, []],
+    ['x*e^(-x)', -10, 60, [0]],
+    ['x^10', 0, 10, [0]],
+    ['max(0, x-1)', 0, 5, [0]],
+  ])(
+    'findAxisCrossings: a curve that decays to 0 has no root there: %s on [%d, %d]',
+    (s, a, b, want) => {
+      const c = compileExpression(parse(s));
+      const r = engineUtils.findAxisCrossings((x) => c(x, NaN), a, b, 0);
+      expect(r).toEqual(want.map((x) => expect.closeTo(x, 9)));
+    },
+  );
 });
 
 describe('numeric-utils: piecewise jumps', () => {

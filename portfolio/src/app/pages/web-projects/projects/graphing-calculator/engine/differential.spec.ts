@@ -31,6 +31,20 @@ describe('differential: slopeAt', () => {
     expect(explicit('x*abs(x)', 0)).toBeCloseTo(0, 10);
   });
 
+  it.each([
+    ['ln(x-2000)', 2001, 1],
+    ['ln(x-50)', 50.1, 10],
+    ['sqrt(x)', 0.001, 0.5 / Math.sqrt(0.001)],
+    ['asin(x)', 0.999, 1 / Math.sqrt(1 - 0.999 ** 2)],
+  ])('explicit: %s has a tangent at %d, next to the end of its domain', (s, at, want) => {
+    expect(explicit(s, at) / want).toBeCloseTo(1, 9);
+  });
+
+  it('explicit: no two-sided derivative at the end of the domain itself', () => {
+    expect(explicit('sqrt(x)', 0)).toBeNaN();
+    expect(explicit('asin(x)', 1)).toBeNaN();
+  });
+
   it('explicit: higher orders', () => {
     expect(explicit('x^3', 2, 2)).toBeCloseTo(12, 8);
   });
