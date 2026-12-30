@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json"
   },
   "private": true,
-  "packageManager": "npm@11.6.2",
+  "packageManager": "npm@11.21.3",
   "dependencies": {
     "@angular/common": "~22.3.4",
     "@angular/compiler": "~22.3.4",
