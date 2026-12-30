@@ -77,6 +77,16 @@ describe('FlopsCalculator', () => {
     expect(page.fs.edited()).toBe(true);
   });
 
+  it('blames repeated data and excess parameters separately in the data-constrained result', async () => {
+    const { fixture, page, el } = await setup();
+    page.loadExample('gpt3');
+    page.fs.patch({ uniqueTokens: 3e11 });
+    await fixture.whenStable();
+    const text = el.querySelector('#budget')!.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('1 epoch. ');
+    expect(text).toMatch(/Effective parameters \S+ of 175B: excess parameters also decay/);
+  });
+
   it('keeps a coefficient the field shows rounded when Enter is pressed without editing', async () => {
     const { fixture, page, el } = await setup();
     page.fs.patch({ lawId: 'muennighoff2023' });

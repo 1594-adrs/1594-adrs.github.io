@@ -44,22 +44,21 @@ export class LearningRateSection {
 
   readonly fits = computed(() => {
     const plan = this.fs.plan();
-    const emb = this.fs.params().embedding;
-    const nonEmbeddingC = 6 * Math.max(plan.N - emb, plan.N * 0.5) * plan.D;
     return [
       {
         label: 'DeepSeek LLM peak learning rate',
-        value: sci(deepseekPeakLr(nonEmbeddingC), 3),
+        value: sci(deepseekPeakLr(plan.C), 3),
         kind: 'fit',
-        detail: '0.3118 · C^−0.125, fitted on 10¹⁷–2·10¹⁹ FLOP with their data and schedule',
-        out: nonEmbeddingC < 1e17 || nonEmbeddingC > 2e19,
+        detail:
+          '0.3118 · C^−0.125, fitted on 10¹⁷–2·10¹⁹ FLOP with their data and schedule; C = 6ND, embeddings included (approximation)',
+        out: plan.C < 1e17 || plan.C > 2e19,
       },
       {
         label: 'DeepSeek LLM batch size',
-        value: count(deepseekBatchTokens(nonEmbeddingC)) + ' tokens',
+        value: count(deepseekBatchTokens(plan.C)) + ' tokens',
         kind: 'fit',
         detail: '0.292 · C^0.3271, same fit',
-        out: nonEmbeddingC < 1e17 || nonEmbeddingC > 2e19,
+        out: plan.C < 1e17 || plan.C > 2e19,
       },
       {
         label: 'Porian et al. peak learning rate',

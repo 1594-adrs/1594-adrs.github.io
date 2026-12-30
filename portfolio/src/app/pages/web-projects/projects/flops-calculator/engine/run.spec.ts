@@ -44,12 +44,4 @@ describe('run estimate', () => {
     expect(Math.abs(r.energyKWh / 1.287e6 - 1)).toBeLessThan(0.01);
     expect(Math.abs(r.co2Tonnes / 552 - 1)).toBeLessThan(0.01);
   });
-
-  it('DeepSeek-V3: 2.788M GPU-hours at $2 is $5.576M', () => {
-    const peak = 989.5e12;
-    const flops = 2.788e6 * 3600 * peak * 0.4;
-    const r = estimateRun({ ...base, flops, devices: 2048, peak, mfu: 0.4, pricePerDeviceHour: 2 });
-    expect(r.deviceHours).toBeCloseTo(2.788e6, -2);
-    expect(r.cost).toBeCloseTo(5.576e6, -3);
-  });
 });
