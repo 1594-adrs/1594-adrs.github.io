@@ -71,14 +71,14 @@ PROJECTS = [
         "Gauss–Kronrod integration and 3D solids of revolution; math engine unit-tested.",
     ),
     (
-        "Portfolio — Angular 21",
+        "Portfolio — Angular",
         "Built with standalone components, signals and lazy routes; prerendered and deployed to "
         "GitHub Pages through a GitHub Actions pipeline (typecheck, tests, build).",
     ),
     (
-        "PrereqFlow — Python, Streamlit, PyVis",
-        "Modeled a 64-course, 10-semester curriculum as a directed acyclic graph with interactive "
-        "visualization, semester planning and what-if simulation; 50 unit tests with pytest.",
+        "PrereqFlow — Python, Streamlit, NumPy",
+        "Reads a curriculum as a prerequisite graph and compares three complete routes to graduation "
+        "with simulation; 61-course, 184-credit example plan; 167 tests with pytest.",
     ),
     (
         "CSV2Binary-DBMS — C11",
@@ -357,14 +357,21 @@ def write_web_copy(html_path: Path, dest_dir: Path) -> Path:
         "<link rel='alternate' type='application/pdf' "
         "href='https://1594-adrs.github.io/Andres_Rincon_CV.pdf'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<style>@media screen{body{max-width:8.5in;margin:24px auto;padding:0 16px}}</style>"
+        f"<meta property='og:title' content='{e(NAME)} — CV'>"
+        "<meta property='og:description' content='CV of Andrés Rincón, junior full stack developer "
+        "(Angular, NestJS, TypeScript).'>"
+        "<meta property='og:url' content='https://1594-adrs.github.io/cv/'>"
+        "<meta property='og:image' content='https://1594-adrs.github.io/og-image.png'>"
+        "<meta name='twitter:card' content='summary_large_image'>"
+        "<style>@media screen{body{max-width:8.5in;margin:24px auto;padding:0 16px}"
+        "a{display:inline-block;padding:6px 0}}</style>"
     )
     content = content.replace("</head>", head_extra + "</head>")
     content = content.replace(
         "<body>",
-        "<body><p style='margin:0 0 6pt;font-size:9pt'>"
+        "<body><main><p style='margin:0 0 6pt;font-size:9pt'>"
         "<a href='https://1594-adrs.github.io/'>&larr; Portfolio</a></p>",
-    )
+    ).replace("</body>", "</main></body>")
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = dest_dir / "index.html"
     dest_path.write_text(content, encoding="utf-8")

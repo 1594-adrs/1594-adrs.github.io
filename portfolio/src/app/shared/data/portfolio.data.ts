@@ -207,15 +207,15 @@ export const PROJECTS: Project[] = [
     id: '3',
     title: 'PrereqFlow',
     description:
-      'An interactive Streamlit app that models a university curriculum as a prerequisite graph \u2014 visualize it, plan semesters under credit limits, edit courses live, and track progress, backed by 50 passing tests.',
-    technologies: ['Python', 'Streamlit', 'PyVis', 'pytest'],
+      'An interactive Streamlit app that reads a university curriculum as a prerequisite graph and compares three complete routes to graduation \u2014 Fast, Balanced and Safe \u2014 with simulation, backed by 167 tests.',
+    technologies: ['Python', 'Streamlit', 'NumPy', 'pytest'],
     githubUrl: 'https://github.com/1594-adrs/PrereqFlow',
   },
   {
     id: '4',
     title: 'Portfolio',
     description:
-      'This site. Built with Angular 21, standalone components, and signals. Scroll-reveal animations, lazy-loaded routes, and a custom IntersectionObserver directive. Deployed on GitHub Pages.',
+      'This site. Built with Angular, standalone components, and signals. Scroll-reveal animations, lazy-loaded routes, and a custom IntersectionObserver directive. Deployed on GitHub Pages.',
     technologies: ['Angular', 'TypeScript', 'CSS', 'HTML'],
     githubUrl: 'https://github.com/1594-adrs/1594-adrs.github.io',
   },
