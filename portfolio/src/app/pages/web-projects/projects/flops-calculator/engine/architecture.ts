@@ -235,7 +235,7 @@ export const ARCHITECTURE_PRESETS: readonly ArchitecturePreset[] = [
     trainingTokens: NaN,
     source:
       'OpenAI 2025, model card; Hugging Face config (training tokens and context not reported)',
-    note: 'Alternating 128-token banded attention halves the real attention cost; biases and sinks ignored.',
+    note: 'Alternating 128-token banded attention halves the real attention cost; biases and sinks ignored. OpenAI’s 5.1B active excludes the input embedding (0.58B).',
   },
 ];
 

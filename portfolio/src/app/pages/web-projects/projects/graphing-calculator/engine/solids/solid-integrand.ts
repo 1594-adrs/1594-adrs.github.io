@@ -42,7 +42,8 @@ function interiorBreakpoints(spec: SolidSpec): number[] {
   const span = Math.max(1e-9, b - a);
   const points: number[] = [];
   const addCrossings = (f: (t: number) => number, g: (t: number) => number): void => {
-    for (const p of findIntersections([f, g], a, b)) {
+    // Coarser than the default: each crossing found adds a term to the displayed formula.
+    for (const p of findIntersections([f, g], a, b, 200)) {
       if (p.x > a + span * EPS && p.x < b - span * EPS) points.push(p.x);
     }
   };

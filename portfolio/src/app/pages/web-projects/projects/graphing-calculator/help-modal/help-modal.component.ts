@@ -14,6 +14,7 @@ import {
   host: {
     '(document:keydown.escape)': 'onEscapeKey()',
     '(document:keydown.tab)': 'onTabKey($event)',
+    '(document:keydown.shift.tab)': 'onTabKey($event)',
   },
   template: `
     <div
@@ -305,7 +306,7 @@ export class HelpModalComponent implements AfterViewInit {
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (keyboardEvent.shiftKey) {
-      if (document.activeElement === first) {
+      if (document.activeElement === first || document.activeElement === modal) {
         keyboardEvent.preventDefault();
         last.focus();
       }

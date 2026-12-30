@@ -66,10 +66,11 @@ export const ACCELERATORS: readonly Accelerator[] = [
     bf16: 2250 * T,
     fp8: 4500 * T,
     memoryBytes: 180 * GB,
-    bandwidth: 7700 * GB,
+    bandwidth: 8000 * GB,
     tdp: 1000,
     year: 2024,
-    source: 'NVIDIA HGX page (8-GPU sparse totals / 8 / 2); B200 carbon footprint summary (TDP)',
+    source:
+      'NVIDIA DGX B200 page (memory, bandwidth) and HGX B200 table (8-GPU sparse totals / 8 / 2); B200 carbon footprint summary (TDP)',
   },
   {
     id: 'mi300x',
@@ -127,12 +128,12 @@ export const ACCELERATORS: readonly Accelerator[] = [
     id: 'rtx4090',
     name: 'NVIDIA RTX 4090',
     bf16: 165.2 * T,
-    fp8: 660.6 * T,
+    fp8: 330.3 * T,
     memoryBytes: 24 * GB,
     bandwidth: 1008 * GB,
     tdp: 450,
     year: 2022,
-    source: 'NVIDIA Ada whitepaper, App. A (BF16 with FP32 accumulate)',
+    source: 'NVIDIA Ada whitepaper, App. A (BF16 and FP8 with FP32 accumulate)',
   },
 ];
 

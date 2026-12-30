@@ -6,6 +6,7 @@ import {
   describePolarArea,
   areaLabel,
   areaLimitNotes,
+  exponentNote,
   limitErrorMessage,
   polarTracedTwice,
   regionAreaText,
@@ -141,5 +142,13 @@ describe('polarTracedTwice', () => {
     expect(polarTracedTwice((t) => 1 + Math.cos(t), 0, TAU)).toBe(false);
     expect(polarTracedTwice(() => 2, 0, TAU)).toBe(false);
     expect(polarTracedTwice(() => 0, 0, TAU)).toBe(false);
+  });
+});
+
+describe('exponentNote', () => {
+  it('says how an ambiguous exponent was read, and is silent otherwise', () => {
+    expect(exponentNote('1', '2*e-1')).toContain('power of ten: 0.2.');
+    expect(exponentNote('(2*e)-1', undefined)).toBeNull();
+    expect(exponentNote('1E-6', 'pi/2')).toBeNull();
   });
 });

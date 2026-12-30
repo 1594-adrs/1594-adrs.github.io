@@ -77,7 +77,7 @@ export const EXAMPLES: readonly Example[] = [
     id: 'deepseek-v3',
     label: 'DeepSeek-V3',
     summary:
-      '671B total but 37B active parameters, 14.8T tokens, 2,048 H800 and $2 per GPU-hour as assumed in the report.',
+      '671B total but 37B active parameters, 14.8T tokens, 2,048 H800 at the 17.3% MFU implied by the reported 2.664M pre-training GPU-hours, $2 per GPU-hour as assumed in the report.',
     patch: () => ({
       mode: 'manual',
       params: 3.7e10,
@@ -85,7 +85,7 @@ export const EXAMPLES: readonly Example[] = [
       ...arch('deepseek-v3'),
       acceleratorId: 'h100',
       devices: 2048,
-      mfu: 0.4,
+      mfu: 0.173,
       trainPrecision: 'fp8',
       price: 2,
       runSource: 'plan',

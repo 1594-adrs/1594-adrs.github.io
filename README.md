@@ -2,7 +2,7 @@
 
 Personal portfolio of Andrés Rincón — live at <https://1594-adrs.github.io>.
 
-Built with Angular 21 (standalone components, signals, prerendered static pages). Includes an interactive graphing calculator (expression parser, numeric integration, conics, asymptotes, 2D canvas and Three.js solids of revolution).
+Built with Angular (standalone components, signals, prerendered static pages). Includes an interactive graphing calculator (expression parser, numeric integration, conics, asymptotes, 2D canvas and Three.js solids of revolution).
 
 ## Development
 

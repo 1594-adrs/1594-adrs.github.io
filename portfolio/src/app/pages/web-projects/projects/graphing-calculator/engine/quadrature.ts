@@ -36,7 +36,8 @@
  * (classifySide). p >= 1 (minus P_MARGIN) is 'divergent'; an integrable p becomes a breakpoint
  * whose innermost strip is integrated analytically (f(c + d) d / (1 - p)) and whose neighbourhood
  * gets a geometric mesh, and the integral is recomputed. Points whose behaviour is not a clean
- * power law (ln x, 1/(x ln x), oscillation) keep the verdict of the plain pass.
+ * power law (ln x, 1/(x ln x), oscillation) keep the verdict of the plain pass, unless logTail
+ * proves that an end at 0 or at infinity converges.
  */
 
 import { bisectSignChange } from './numeric-utils';
@@ -671,6 +672,21 @@ export function integrateAdaptive(
   b: number,
   opts: QuadratureOptions = {},
 ): QuadratureResult {
+  const r = integrateOnce(f, a, b, opts);
+  if (a !== 0 || !(b > 0) || b === Infinity || !mayBeLog(r, (r.badPoint ?? 0) <= SNAP_REL * b)) {
+    return r;
+  }
+  const breakpoints = opts.breakpoints?.filter((p) => p > 0).map((p) => -Math.log(p));
+  const g = (u: number) => f(Math.exp(-u)) * Math.exp(-u);
+  return logTail(g, -Math.log(b), { ...opts, breakpoints }) ?? r;
+}
+
+function integrateOnce(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  opts: QuadratureOptions,
+): QuadratureResult {
   if (Number.isNaN(a) || Number.isNaN(b)) return { value: NaN, error: NaN, status: 'undefined' };
   if (a === b) return { value: 0, error: 0, status: 'ok' };
   if (a > b) {
@@ -721,6 +737,50 @@ export function integrateAdaptive(
   return { value: total, error, status: 'ok' };
 }
 
+// ------------------------------------------------------------------------- logarithmic ends
+
+// Farthest u = |ln x| probed (e^640 ~ 1e278) and the least that still shows a trend.
+const LOG_SPAN = 640;
+const LOG_SPAN_MIN = 40;
+const LOG_STEP = 1e-4;
+// A slope 1 - c/ln(u) is ln(u)/ln(2) < 10 drifts away from 1 for u <= LOG_SPAN.
+const LOG_DRIFTS = 16;
+
+const mayBeLog = (r: QuadratureResult, atEnd: boolean) =>
+  r.status === 'inaccurate' || (r.status === 'divergent' && atEnd);
+
+/**
+ * Integral of g from `start` to inf in u = |ln x|, or null when its convergence is not clear.
+ * reach = -g/g' is constant for e^-ku and has slope 1/p for A (u + s)^-p, so the part beyond
+ * `end` is g reach / (1 - slope); a slope that drifts toward 1 (1/(u ln u)) may diverge.
+ */
+function logTail(
+  g: (u: number) => number,
+  start: number,
+  opts: QuadratureOptions,
+): QuadratureResult | null {
+  // f may overflow or underflow to 0 that far out (x^2 does past u = 354).
+  let end = LOG_SPAN;
+  while (end >= LOG_SPAN_MIN && !(Math.abs(safeEval(g, end)) > 0)) end /= 2;
+  if (end < LOG_SPAN_MIN || start >= end / 4) return null;
+  const reach = (u: number) => {
+    const h = LOG_STEP * u;
+    return (2 * h) / Math.log(safeEval(g, u - h) / safeEval(g, u + h));
+  };
+  const [far, mid, near] = [reach(end), reach(end / 2), reach(end / 4)];
+  const slope = (far - mid) / (end / 2);
+  const drift = Math.abs(slope - (mid - near) / (end / 4));
+  if (!(far > 0 && slope + LOG_DRIFTS * drift < 1)) return null;
+  const body = integrateOnce(g, start, end, opts);
+  const tail = (safeEval(g, end) * far) / (1 - slope);
+  const tailError = (Math.abs(tail) * drift) / (1 - slope);
+  const size = Math.abs(body.value);
+  if (body.status !== 'ok' || !(Math.abs(tail) <= size && tailError <= INACCURATE_REL * size)) {
+    return null;
+  }
+  return { value: body.value + tail, error: body.error + tailError, status: 'ok' };
+}
+
 // ------------------------------------------------------------------------- infinite bounds
 
 // Oscillation test (see oscillation): windows [w0 + 8^j, w0 + 2*8^j] for j < OSC_WINDOWS (out to
@@ -769,23 +829,34 @@ function integrateImproper(
  * x = a + t/(1 - t) maps it onto t in [0, 1): f ~ A x^-p at infinity becomes the endpoint power
  * law g ~ A (1 - t)^(p - 2) at t = 1, so the finite pass settles convergence there with exactly
  * the endpoint rule (classifySide, P_MARGIN): divergent iff p <= 1 + P_MARGIN, and an integrable
- * tail beyond x ~ 1e8 is added analytically. Log-type tails (1/(x ln x)) keep the verdict of the
- * plain pass, as at finite endpoints.
+ * tail beyond x ~ 1e8 is added analytically. Log-type tails go to logTail and otherwise keep the
+ * verdict of the plain pass (1/(x ln x)), as at finite endpoints.
  */
 function upperTail(f: (x: number) => number, a: number, opts: QuadratureOptions): QuadratureResult {
   const wave = oscillation(f, a);
   if (wave?.spacing) return lobeSum(f, a, wave.start, wave.spacing, opts);
   const g = (t: number) => f(a + t / (1 - t)) / ((1 - t) * (1 - t));
   const breakpoints = opts.breakpoints?.filter((p) => p > a).map((p) => (p - a) / (1 + p - a));
-  const r = integrateAdaptive(g, 0, 1, { ...opts, breakpoints });
+  const r = integrateOnce(g, 0, 1, { ...opts, breakpoints });
   if (wave && r.status !== 'undefined') {
     // shortcut: oscillation too fast for the test windows to resolve (sin(1000x)/x) is only
     // flagged, never summed; add finer windows if such integrands matter.
     return { value: r.value, error: Math.max(r.error, Math.abs(r.value)), status: 'inaccurate' };
   }
-  if (r.badPoint === undefined) return r;
   // A stagnant lineage reports its panel midpoint: next to t = 1 that is the tail, not an x.
-  const far = r.badPoint >= 1 - SNAP_REL;
+  const far = (r.badPoint ?? 1) >= 1 - SNAP_REL;
+  if (mayBeLog(r, far)) {
+    const from = Math.max(a, 1);
+    const head = integrateAdaptive(f, a, from, opts);
+    const tail = logTail((u) => f(Math.exp(u)) * Math.exp(u), Math.log(from), {
+      ...opts,
+      breakpoints: opts.breakpoints?.filter((p) => p > from).map(Math.log),
+    });
+    if (tail && head.status === 'ok') {
+      return { value: head.value + tail.value, error: head.error + tail.error, status: 'ok' };
+    }
+  }
+  if (r.badPoint === undefined) return r;
   return { ...r, badPoint: far ? Infinity : a + r.badPoint / (1 - r.badPoint) };
 }
 

@@ -257,9 +257,13 @@
       />
       @if (fs.dataConstraint(); as r) {
         <p class="result">
-          {{ sci(r.epochs, 3) }} epochs. Effective data {{ count(r.effectiveTokens) }} of
-          {{ count(fs.plan().D) }} processed; loss {{ sci(r.loss, 3) }} instead of
-          {{ sci(r.freshLoss, 3) }} with fresh data.
+          {{ sci(r.epochs, 3) }} {{ r.epochs === 1 ? 'epoch' : 'epochs' }}. Effective data
+          {{ count(r.effectiveTokens) }} of {{ count(fs.plan().D) }} processed; loss
+          {{ sci(r.loss, 3) }} instead of {{ sci(r.freshLoss, 3) }} with fresh data.
+          @if (r.effectiveParams < fs.plan().N) {
+            Effective parameters {{ count(r.effectiveParams) }} of {{ count(fs.plan().N) }}: excess
+            parameters also decay (R*_N = 5.3).
+          }
         </p>
         @if (r.epochs > 60) {
           <p class="warn" role="status">

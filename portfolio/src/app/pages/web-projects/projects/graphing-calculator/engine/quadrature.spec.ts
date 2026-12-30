@@ -248,6 +248,16 @@ describe('integrateAdaptive power-law singularities (local exponent test)', () =
     expect(r.status).toBe('divergent');
   });
 
+  it.each<[string, (x: number) => number, number, number]>([
+    ['ln(x)/sqrt(x) on [0, 1]', (x) => Math.log(x) / Math.sqrt(x), 1, -4],
+    ['ln(x)/x^0.9 on [0, 1]', (x) => Math.log(x) / x ** 0.9, 1, -100],
+    ['1/(x ln(x)^2) on [0, 1/2]', (x) => 1 / (x * Math.log(x) ** 2), 0.5, 1 / Math.LN2],
+  ])('a log on top of an integrable end at 0 converges: %s', (_, f, b, want) => {
+    const r = integrateAdaptive(f, 0, b);
+    expect(r.status).toBe('ok');
+    expect(relErr(r.value, want)).toBeLessThanOrEqual(1e-7);
+  });
+
   it('log-type singularities keep their previous verdicts', () => {
     expect(integrateAdaptive((x) => 1 / (x * Math.log(x)), 0, 0.5).status).toBe('divergent');
     const ln = integrateAdaptive(Math.log, 0, 1);
@@ -279,6 +289,13 @@ describe('integrateAdaptive with infinite bounds', () => {
     ['sin(x)/x on [0, inf) (conditionally convergent)', sinc, 0, I, Math.PI / 2],
     ['sin(x)/x on (-inf, inf)', sinc, -I, I, Math.PI],
     ['sin(x)/sqrt(x) on [0, inf)', (x) => Math.sin(x) / Math.sqrt(x), 0, I, Math.sqrt(Math.PI / 2)],
+    ['1/(x ln(x)^2) on [2, inf)', (x) => 1 / (x * Math.log(x) ** 2), 2, I, 1 / Math.LN2],
+    ['1/(x ln(x)^1.5) on [2, inf)', (x) => 1 / (x * Math.log(x) ** 1.5), 2, I, 2 / Math.LN2 ** 0.5],
+    ['1/(x (1 + ln(x))^2) on [1, inf)', (x) => 1 / (x * (1 + Math.log(x)) ** 2), 1, I, 1],
+    ['1/(x (1 + ln(x)^2)) on [1, inf)', (x) => 1 / (x * (1 + Math.log(x) ** 2)), 1, I, Math.PI / 2],
+    ['ln(x)/x^1.1 on [1, inf)', (x) => Math.log(x) / x ** 1.1, 1, I, 100],
+    ['ln(x)/x^(4/3) on [1, inf)', (x) => Math.log(x) / x ** (4 / 3), 1, I, 9],
+    ['1/(-x ln(-x)^2) on (-inf, -2]', (x) => 1 / (-x * Math.log(-x) ** 2), -I, -2, 1 / Math.LN2],
   ])('%s converges', (_, f, a, b, want) => {
     const r = integrateAdaptive(f, a, b);
     expect(r.status).toBe('ok');
@@ -288,6 +305,14 @@ describe('integrateAdaptive with infinite bounds', () => {
   it.each<[string, (x: number) => number, number, number]>([
     ['1/x on [1, inf)', (x) => 1 / x, 1, I],
     ['1/(x ln x) on [2, inf)', (x) => 1 / (x * Math.log(x)), 2, I],
+    ['1/(x ln x ln(ln x)) on [3, inf)', (x) => 1 / (x * Math.log(x) * Math.log(Math.log(x))), 3, I],
+    ['ln(x)/x on [1, inf)', (x) => Math.log(x) / x, 1, I],
+    [
+      '1/(sqrt(x^2 + 1) ln x) on [2, inf) (x^2 overflows)',
+      (x) => 1 / (Math.sqrt(x * x + 1) * Math.log(x)),
+      2,
+      I,
+    ],
     ['x^-0.9 on [1, inf)', (x) => x ** -0.9, 1, I],
     ['x/(1+x^2) on (-inf, inf) (no principal value)', (x) => x / (1 + x * x), -I, I],
     ['sin x on [0, inf) (oscillates without settling)', Math.sin, 0, I],

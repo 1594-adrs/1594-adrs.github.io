@@ -144,7 +144,7 @@ export const LAWS: readonly Law[] = [
     },
     range: { N: { min: 768, max: 1.5e9 }, D: { min: 2.2e7, max: 2.3e10 } },
     basis:
-      'WebText2, 50,257-token BPE; N excludes embeddings. Allocation from Table 6 (C_min in PF-days).',
+      'WebText2, 50,257-token BPE; N excludes embeddings. N_opt from Table 6 (C_min in PF-days); D from C = 6ND (≈1.1e10·C^0.27), not Table 6’s D_opt row (2e10).',
   },
   {
     id: 'llama3',

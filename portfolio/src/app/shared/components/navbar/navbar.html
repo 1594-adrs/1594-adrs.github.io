@@ -1,4 +1,9 @@
-<nav class="navbar" aria-label="Main navigation" (keydown.escape)="closeMenu()">
+<nav
+  class="navbar"
+  aria-label="Main navigation"
+  (keydown.escape)="closeMenu()"
+  (focusout)="onFocusOut($event)"
+>
   <div class="navbar-container">
     <a
       class="logo"

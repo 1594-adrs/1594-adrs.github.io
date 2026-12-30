@@ -52,6 +52,29 @@ describe('Navbar', () => {
     expect(component.activeLink()).toBe('about');
   });
 
+  it('closes the menu when focus leaves the nav, without pulling focus back', () => {
+    const fixture = TestBed.createComponent(Navbar);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const nav = el.querySelector('nav')!;
+    const outside = document.createElement('button');
+    document.body.append(el, outside);
+    const component = fixture.componentInstance;
+    component.toggleMenu();
+
+    el.querySelector<HTMLElement>('.nav-link')!.focus();
+    el.querySelector<HTMLElement>('.logo')!.focus();
+    expect(component.isMenuOpen()).toBe(true);
+    nav.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null }));
+    expect(component.isMenuOpen()).toBe(true);
+
+    outside.focus();
+    expect(component.isMenuOpen()).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    el.remove();
+    outside.remove();
+  });
+
   it('observes sections with a viewport band so tall sections on phones still activate', () => {
     const options: IntersectionObserverInit[] = [];
     vi.stubGlobal(
