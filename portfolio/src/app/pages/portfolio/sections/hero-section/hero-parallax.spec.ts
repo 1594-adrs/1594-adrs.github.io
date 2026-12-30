@@ -40,6 +40,11 @@ function layers(): HTMLElement[] {
   return LAYER_SHIFT_PX.map(() => document.createElement('div'));
 }
 
+/** jsdom 30 keeps `-6.00px` and jsdom 31 writes `-6px`: compare the numbers. */
+function shiftOf(el: HTMLElement): number[] {
+  return (el.style.transform.match(/-?[\d.]+(?=px)/g) ?? []).slice(0, 2).map(Number);
+}
+
 describe('startHeroParallax', () => {
   it('moves nearer layers further, against the pointer, and settles on the target', () => {
     const f = fakeWindow({ fine: true });
@@ -50,9 +55,7 @@ describe('startHeroParallax', () => {
     f.flush();
 
     expect(f.frames.length).toBe(0);
-    expect(els.map((el) => el.style.transform)).toEqual(
-      LAYER_SHIFT_PX.map((px) => `translate3d(-${px}.00px, 0.00px, 0)`),
-    );
+    expect(els.map(shiftOf)).toEqual(LAYER_SHIFT_PX.map((px) => [-px, 0]));
   });
 
   it('ignores touch pointers', () => {
@@ -82,7 +85,7 @@ describe('startHeroParallax', () => {
     tilt({ beta: 40, gamma: 50 } as never);
     f.flush();
 
-    expect(els[2].style.transform).toBe(`translate3d(-${LAYER_SHIFT_PX[2]}.00px, 0.00px, 0)`);
+    expect(shiftOf(els[2])).toEqual([-LAYER_SHIFT_PX[2], 0]);
   });
 
   it('ignores tilt once the hero is scrolled away', () => {
