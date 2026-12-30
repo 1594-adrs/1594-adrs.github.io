@@ -47,6 +47,8 @@
   --text-font-family: var(--font-family);
   --placeholder-color: var(--color-text-subtle);
   --placeholder-opacity: 1;
+  --highlight-text: transparent;
+  --text-highlight-background-color: transparent;
   --contains-highlight-background-color: transparent;
   --smart-fence-color: currentcolor;
   --smart-fence-opacity: 1;
@@ -82,6 +84,10 @@
 .fb.invalid:focus-visible,
 .mf.invalid:focus-within {
   outline-color: var(--color-corruption);
+}
+
+.mf::part(placeholder) {
+  color: var(--color-text-subtle);
 }
 
 .mf::part(menu-toggle),

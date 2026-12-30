@@ -1,5 +1,6 @@
 import type { QuadratureResult, QuadratureStatus } from '../engine/quadrature';
 import type { ConicInfo } from '../engine/conic-detector';
+import { parseLimitText } from '../engine/parse-limit';
 import { formatValue } from './format-value';
 
 /** A result row for the footer: label, value text, an optional approximation marker and
@@ -151,6 +152,17 @@ export function regionAreaText(r: RegionLike): string {
   if (r.status === 'divergent' || r.area === Infinity) return 'divergent';
   if (r.status === 'undefined' || Number.isNaN(r.area)) return 'undefined';
   return (r.status === 'inaccurate' ? '≈ ' : '') + formatValue(r.area);
+}
+
+/** Says how `2e-1` was read in the first of these limits that has it, or null. */
+export function exponentNote(...limits: Array<string | undefined>): string | null {
+  for (const text of limits) {
+    const { value, ambiguousExponent } = parseLimitText(text ?? '');
+    if (ambiguousExponent) {
+      return `Read as a power of ten: ${formatValue(value!)}. For Euler's number use parentheses, like (2e).`;
+    }
+  }
+  return null;
 }
 
 /** Field-level message for a limit that failed to parse. */

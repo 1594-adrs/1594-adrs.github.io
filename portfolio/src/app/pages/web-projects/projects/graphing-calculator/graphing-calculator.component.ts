@@ -135,6 +135,7 @@ import {
   describePolarArea,
   areaLabel,
   areaLimitNotes,
+  exponentNote,
   limitErrorMessage,
   POLAR_TWICE_NOTE,
   polarTracedTwice,
@@ -201,7 +202,7 @@ function newRow(raw: string, color: string, mode: MathExpression['mode']): Calcu
 /** Whether a text-editing control has the focus (its own undo handles Ctrl+Z). */
 function isTextTarget(target: EventTarget | null): boolean {
   return !!(target as Element | null)?.closest?.(
-    'input, textarea, select, math-field, [contenteditable=""], [contenteditable="true"]',
+    'input:not([type=range], [type=checkbox], [type=radio], [type=color]), textarea, select, math-field, [contenteditable=""], [contenteditable="true"]',
   );
 }
 
@@ -319,6 +320,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   shareFallbackUrl = signal<string | null>(null);
   /** Not autosaved until changed, so the previous autosave survives a link only looked at. */
   private unsavedLinkKey: string | null = null;
+  /** What this tab last read or wrote: an untouched tab must not overwrite another tab's work. */
+  private savedText: string | null = null;
+  private savedKey = '';
   turnText = computed(() => (this.angleUnit() === 'deg' ? '360' : '2*pi'));
 
   /** Rows by kind: a new empty row is a curve until it turns into a slider (`a = 1`). */
@@ -639,6 +643,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   selectTool(tab: ToolTab): void {
     const target = tab === this.uiLayout.activeTool() ? 'none' : tab;
     this.limitErrors.set({});
+    this.limitTexts.set({});
     if (this.activeIntegral() && target !== 'integral') this.activeIntegral.set(null);
     if (this.showSolidTool() && target !== 'solids') this.toggleSolidTool();
     if (this.activeMultiArea() && target !== 'area') this.activeMultiArea.set(null);
@@ -983,6 +988,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     return limitErrorMessage(!!this.limitErrors()[key]);
   }
 
+  limitNote(keyA: string, keyB: string): string | null {
+    return exponentNote(this.limitTexts()[keyA], this.limitTexts()[keyB]);
+  }
+
   constructor() {
     // Start the MathLive chunk (a separate lazy chunk, not in the initial bundle) now rather than
     // when the first <app-math-input> finishes rendering; the loader memoizes the promise.
@@ -1100,6 +1109,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.unsavedLinkKey = contentKey(this.buildShareState());
       if (hadSave) this.announceShare('Opened a shared link. Undo brings back your previous work.');
     }
+    this.savedKey = contentKey(this.buildShareState());
     this.stateRestored = true;
     this.windowListeners = new AbortController();
     const { signal } = this.windowListeners;
@@ -1203,6 +1213,20 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     );
   }
 
+  /** To a button, not a field: a field would open the phone keyboard. */
+  private focusAfterRemoval(index: number): void {
+    const host = this.host.nativeElement as HTMLElement;
+    if (!this.isBrowser || !document.activeElement?.closest('.action-btn.delete')) return;
+    afterNextRender(
+      () => {
+        const buttons = host.querySelectorAll<HTMLElement>('.action-btn.delete');
+        const next = buttons[Math.min(index, buttons.length - 1)];
+        (next ?? host.querySelector<HTMLElement>('.add-expression-btn'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
   tryExample(raw: string): void {
     let idx = this.functions().findIndex((f) => f.mode !== 'slider' && !f.raw.trim());
     if (idx < 0) {
@@ -1229,6 +1253,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
     // The removed row may have defined (or duplicated) a slider other rows use.
     this.paramSliders.resolveAll();
     this.announceShare(`Removed ${name}. Undo with Ctrl+Z or the Undo button.`);
+    this.focusAfterRemoval(index);
     this.requestRender();
   }
 
@@ -1974,7 +1999,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
 
   onCanvasKeyDown(event: KeyboardEvent): void {
     const canvas = this.canvasRef()?.nativeElement;
-    if (!canvas) return;
+    if (!canvas || event.ctrlKey || event.metaKey || event.altKey) return;
 
     const PAN_STEP = 30;
     switch (event.key) {
@@ -2165,10 +2190,10 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
         const rect = this.getCanvasRect(canvas);
         const cx = centerX - rect.left;
         const cy = centerY - rect.top;
-        if (factor > 1.01 || factor < 0.99) {
-          this.viewport.zoom(factor, cx, cy, this.cssWidth, this.cssHeight);
-          this.requestRender();
-        }
+        // Keeps the reference distance, so a slow pinch adds up to a step.
+        if (factor <= 1.01 && factor >= 0.99) return;
+        this.viewport.zoom(factor, cx, cy, this.cssWidth, this.cssHeight);
+        this.requestRender();
       }
       this.lastDrag.set({ x: currentDist, y: 0 });
     }
@@ -2291,6 +2316,7 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
           : null;
     const intg = this.activeIntegral();
     const area = this.activeMultiArea();
+    const lift = (this.appliedInsetFrac * (this.viewport.yMax - this.viewport.yMin)) / 2;
     const state: ShareState = {
       v: SHARE_STATE_VERSION,
       functions: this.functions().map((f) => ({
@@ -2305,8 +2331,8 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       viewport: {
         xMin: this.viewport.xMin,
         xMax: this.viewport.xMax,
-        yMin: this.viewport.yMin,
-        yMax: this.viewport.yMax,
+        yMin: this.viewport.yMin + lift,
+        yMax: this.viewport.yMax + lift,
       },
       tool: { active },
     };
@@ -2435,14 +2461,17 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
   private onHashChange(): void {
     this.pendingShareFragment = extractShareFragment(location.hash);
     if (!this.pendingShareFragment) return;
+    this.saveNow();
     this.history.checkpoint();
-    if (this.restoreFromShareLink()) this.viewport.fitAspect(this.cssWidth, this.cssHeight);
+    if (!this.restoreFromShareLink()) return;
+    this.unsavedLinkKey = contentKey(this.buildShareState());
+    this.announceShare('Opened a shared link. Undo brings back your previous work.');
   }
 
   private restoreAutosave(): boolean {
     let saved: string | null = null;
     try {
-      saved = localStorage.getItem(AUTOSAVE_KEY);
+      saved = this.savedText = localStorage.getItem(AUTOSAVE_KEY);
     } catch {
       return false;
     }
@@ -2466,7 +2495,12 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.unsavedLinkKey = null;
     }
     try {
-      localStorage.setItem(AUTOSAVE_KEY, serializeShareState(state));
+      const key = contentKey(state);
+      if (key === this.savedKey && localStorage.getItem(AUTOSAVE_KEY) !== this.savedText) return;
+      const text = serializeShareState(state);
+      localStorage.setItem(AUTOSAVE_KEY, text);
+      this.savedText = text;
+      this.savedKey = key;
     } catch {
       // Storage full or blocked (private mode): this session just is not saved.
     }
@@ -2552,8 +2586,9 @@ export class GraphingCalculatorComponent implements AfterViewInit, OnDestroy {
       this.viewport.xMax = state.viewport.xMax;
       this.viewport.yMin = state.viewport.yMin;
       this.viewport.yMax = state.viewport.yMax;
-      // A shared view is shown exactly as saved: don't shift it for the sheet.
-      this.appliedInsetFrac = untracked(() => this.targetInsetFrac());
+      this.appliedInsetFrac = 0;
+      if (this.aspectFitted) this.viewport.fitAspect(this.cssWidth, this.cssHeight);
+      this.syncSheetInset();
     }
 
     const tool = state.tool;

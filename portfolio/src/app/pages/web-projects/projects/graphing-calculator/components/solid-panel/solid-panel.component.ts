@@ -1,5 +1,6 @@
 import { formatValue } from '../../utils/format-value';
-import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
+import { exponentNote } from '../../utils/result-format';
+import { Component, ChangeDetectionStrategy, computed, inject } from '@angular/core';
 import { MathInput } from '../math-input/math-input';
 import { IntegralFormulaComponent } from '../integral-formula/integral-formula.component';
 import { SolidToolState } from '../../state/solid-tool.state';
@@ -37,6 +38,7 @@ const SHAPE_LABELS: Record<CrossSectionShape, string> = {
 })
 export class SolidPanelComponent {
   state = inject(SolidToolState);
+  limitNote = computed(() => exponentNote(this.state.aText(), this.state.bText()));
   private theme = inject(CanvasThemeState, { optional: true });
 
   curveColor(color: string): string {

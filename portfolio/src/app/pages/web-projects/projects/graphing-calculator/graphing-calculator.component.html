@@ -611,6 +611,9 @@
           @if (limitError('integralB'); as msg) {
             <p id="int-b-error" class="fn-error" role="alert">{{ msg }}</p>
           }
+          @if (limitNote('integralA', 'integralB'); as note) {
+            <p class="tool-note" role="status">{{ note }}</p>
+          }
         </div>
         @if (functions()[activeIntegral()!.fnIndex]?.mode !== 'polar') {
           <app-integral-extras />
@@ -710,6 +713,9 @@
           }
           @if (limitError('multiB'); as msg) {
             <p id="multi-b-error" class="fn-error" role="alert">{{ msg }}</p>
+          }
+          @if (limitNote('multiA', 'multiB'); as note) {
+            <p class="tool-note" role="status">{{ note }}</p>
           }
         </div>
       }
@@ -969,9 +975,11 @@
         </button>
         <div class="canvas-ctrl-shortcuts-anchor">
           <button
+            #shortcutsBtn
             class="canvas-ctrl-btn"
             [class.active]="uiLayout.showShortcuts()"
             (click)="uiLayout.showShortcuts.set(!uiLayout.showShortcuts())"
+            (keydown.escape)="uiLayout.showShortcuts.set(false)"
             [attr.aria-expanded]="uiLayout.showShortcuts()"
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts"
@@ -979,7 +987,9 @@
             <app-icon name="help" />
           </button>
           @if (uiLayout.showShortcuts()) {
-            <app-shortcuts-popover (close)="uiLayout.showShortcuts.set(false)" />
+            <app-shortcuts-popover
+              (close)="uiLayout.showShortcuts.set(false); shortcutsBtn.focus()"
+            />
           }
         </div>
       }
